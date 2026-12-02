@@ -143,6 +143,9 @@
 .btn-mode-pill:hover {
   color: var(--text-primary);
 }
+.btn-mode-pill:active {
+  transform: scale(0.97);
+}
 
 .btn-mode-pill.active {
   background: var(--accent-cyan);
@@ -426,7 +429,7 @@
   align-items: flex-start;
   gap: 14px;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s var(--ease-out-expo), box-shadow 0.16s ease;
   user-select: none;
   min-height: 52px;
 }
@@ -435,9 +438,14 @@
   background: var(--bg-card-hover);
   border-color: var(--accent-cyan-border);
 }
+@media (hover: hover) and (pointer: fine) {
+  .option-item:hover {
+    transform: translate3d(2px, 0, 0);
+  }
+}
 
 .option-item:active {
-  transform: scale(0.99);
+  transform: scale(0.988);
 }
 
 .option-key-badge {
@@ -484,6 +492,7 @@
 .option-item.selected {
   background: var(--accent-cyan-soft);
   border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px var(--accent-cyan-border);
 }
 
 .option-item.selected .option-key-badge {
@@ -530,6 +539,7 @@
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
+  animation: panelFadeIn 0.18s var(--ease-out-expo) both;
 }
 
 .btn-submit-multi {
@@ -700,6 +710,9 @@
   background: var(--bg-card-hover);
   border-color: var(--accent-cyan-border);
   color: var(--accent-cyan);
+}
+.ctrl-btn:active {
+  transform: scale(0.97);
 }
 
 .btn-next {

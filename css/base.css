@@ -215,10 +215,11 @@ body.modal-open {
   gap: 6px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: none;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
 }
 
 .nav-btn:hover { color: var(--text-primary); }
+.nav-btn:active { transform: scale(0.97); }
 .nav-btn.active,
 .nav-btn.active:hover {
   background: var(--accent-cyan);
@@ -266,6 +267,9 @@ body.modal-open {
   background: var(--accent-cyan-soft);
   color: var(--accent-cyan);
 }
+.icon-btn:active {
+  transform: scale(0.97);
+}
 
 /* ================== MAIN CONTENT & VIEWS ================== */
 .main-content {
@@ -284,6 +288,7 @@ body.modal-open {
 .view-section.active {
   display: flex;
   flex-direction: column;
+  animation: viewFadeSlideIn 0.2s var(--ease-out-expo) both;
 }
 
 /* ================== CLOUD AUTH & SYNC MODULE ================== */
@@ -433,6 +438,8 @@ body.modal-open {
   box-shadow: var(--shadow-modal);
   z-index: 1000;
   padding: 6px;
+  transform-origin: top right;
+  animation: popoverIn 0.16s var(--ease-out-expo) both;
 }
 
 .user-menu-header {
@@ -519,7 +526,7 @@ body.modal-open {
 /* ================== APP TOAST NOTIFICATIONS ================== */
 .app-toast-container {
   position: fixed;
-  top: calc(14px + env(safe-area-inset-top, 0px));
+  top: calc(70px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 99999;

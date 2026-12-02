@@ -54,6 +54,7 @@ export const practiceViewMethods = {
     this.navigateTo('practice');
     this.updateModePillsUI();
     this.renderQuestion();
+    this.animateCard('left');
   },
 
   switchMode(newMode) {
@@ -581,6 +582,7 @@ export const practiceViewMethods = {
       this.navigateTo('practice');
       this.updateModePillsUI();
       this.renderQuestion();
+      this.animateCard('left');
       return;
     }
     this.startPractice(this.state.currentPart, this.state.currentChapter, '', 'instant');

@@ -75,6 +75,15 @@
     display: flex;
     align-items: center;
     gap: 3px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  }
+  .m-icon-btn:active {
+    transform: scale(0.95);
+  }
+  html[data-theme="light"] .m-icon-btn {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(15, 23, 42, 0.18);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   }
 
   /* View Hub */
@@ -292,6 +301,10 @@
   .m-nav-icon {
     font-size: 18px;
     line-height: 1;
+    transition: transform 0.14s var(--ease-out-expo);
+  }
+  .m-nav-item:active .m-nav-icon {
+    transform: scale(0.88);
   }
 
   .m-nav-item.active {
@@ -885,6 +898,7 @@
     overscroll-behavior: contain;
     min-height: 0;
     scrollbar-width: thin;
+    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
   }
 
   .expl-placeholder-inner {
@@ -940,6 +954,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
   }
 
   .side-expl-header {
@@ -1031,6 +1046,7 @@
     border-radius: var(--radius-md);
     font-size: 13px;
     font-weight: 700;
+    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
   }
   .side-result-banner.is-correct {
     background: var(--accent-green-soft);
@@ -1112,6 +1128,7 @@
     justify-content: space-between;
     height: 100%;
     min-height: 0;
+    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
   }
 
   .side-exam-header {
@@ -1299,6 +1316,9 @@
   .app-header {
     height: 44px;
     min-height: 44px;
+  }
+  .app-toast-container {
+    top: calc(50px + env(safe-area-inset-top, 0px));
   }
   #viewPractice {
     padding: 10px 14px 20px;

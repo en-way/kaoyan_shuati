@@ -296,7 +296,7 @@ export const modalMethods = {
 
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', target === 'light' ? '#f6f4ef' : '#0c1017');
+        metaTheme.setAttribute('content', target === 'light' ? '#f3f1eb' : '#090d16');
       }
       const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (metaAppleStatus) {

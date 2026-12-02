@@ -164,8 +164,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(manifest.id, '/');
     assert.equal(manifest.start_url, '/');
     assert.equal(manifest.scope, '/');
-    assert.equal(manifest.background_color, '#0c1017');
-    assert.equal(manifest.theme_color, '#0c1017');
+    assert.equal(manifest.background_color, '#090d16');
+    assert.equal(manifest.theme_color, '#090d16');
     assert.equal(manifest.orientation, 'any');
   });
 
@@ -177,12 +177,15 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(inlineCode, /try\s*\{[\s\S]*\}\s*catch\s*\(/);
     assert.match(inlineCode, /kaoyan_theme_2027/);
     assert.match(inlineCode, /data-theme['"],\s*['"]light['"]/);
-    assert.match(inlineCode, /#f6f4ef/i);
+    assert.match(inlineCode, /#f3f1eb/i);
     assert.match(inlineCode, /apple-mobile-web-app-status-bar-style/);
 
     const tokensCss = fs.readFileSync(path.resolve('css/tokens.css'), 'utf8');
     assert.match(tokensCss, /html\[data-theme="light"\]\s+body/);
     assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+    for (const kf of ['viewFadeSlideIn', 'cardRevealUp', 'cardExitOut', 'panelFadeIn', 'popoverIn']) {
+      assert.match(tokensCss, new RegExp(`@keyframes\\s+${kf}`), `css/tokens.css 缺失关键帧 ${kf}`);
+    }
   });
 
   await t.test('CI 工作流、云同步安全、移动端防遮挡/退场动画、Standalone PWA 与状态机防回归校验', () => {
@@ -209,7 +212,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
     assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
-    assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*env\(safe-area-inset-top/);
+    assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*top:\s*calc\(70px\s*\+\s*env\(safe-area-inset-top/);
+    assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
@@ -223,6 +227,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(modalsCss, /\.modal-backdrop\.is-closing/);
     assert.match(modalsCss, /@keyframes\s+slideOutRight/);
     assert.match(modalsCss, /\.btn-block:not\(\.btn-secondary\):not\(\.btn-danger\)/);
+    assert.match(modalsCss, /\.mistake-card-item\.is-removing/);
 
     // 轻量行为断言：全科无章节错题特训切全库模考应被拦截；exam_review 允许显示解析
     let warned = 0;

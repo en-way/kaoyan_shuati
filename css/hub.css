@@ -177,6 +177,8 @@
 
 .stat-pill:hover {
   border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .stat-title {
@@ -262,6 +264,9 @@
   background: var(--bg-subtle-hover);
   color: var(--text-primary);
 }
+.subject-tab:active {
+  transform: scale(0.97);
+}
 
 .subject-tab.active {
   background: var(--bg-card);
@@ -286,10 +291,19 @@
   flex-direction: column;
   gap: 14px;
   box-shadow: var(--shadow-card);
-  transition: border-color 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+  transition: border-color 0.2s ease, transform 0.2s var(--ease-out-expo), box-shadow 0.2s ease;
+  animation: cardRevealUp 0.22s var(--ease-out-expo) both;
   position: relative;
   overflow: hidden;
 }
+
+.chapter-card:nth-child(2) { animation-delay: 20ms; }
+.chapter-card:nth-child(3) { animation-delay: 40ms; }
+.chapter-card:nth-child(4) { animation-delay: 60ms; }
+.chapter-card:nth-child(5) { animation-delay: 80ms; }
+.chapter-card:nth-child(6) { animation-delay: 100ms; }
+.chapter-card:nth-child(7) { animation-delay: 120ms; }
+.chapter-card:nth-child(n+8) { animation-delay: 140ms; }
 
 .chapter-card:hover {
   border-color: var(--accent-cyan-border);
@@ -351,7 +365,7 @@
   height: 100%;
   background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
   border-radius: var(--radius-full);
-  transition: width 0.3s ease;
+  transition: width 0.42s var(--ease-out-expo);
 }
 
 .chapter-actions-row {
@@ -379,7 +393,7 @@
   padding: 9px 12px;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -390,9 +404,12 @@
   box-shadow: var(--glow-cyan);
   filter: brightness(1.06);
 }
+.btn-card-primary:active {
+  transform: scale(0.97);
+}
 
 .btn-card-secondary {
-  background: var(--bg-subtle);
+  background: var(--surface-control);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-size: 12px;
@@ -400,7 +417,7 @@
   padding: 9px 10px;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
   text-align: center;
 }
 
@@ -408,6 +425,9 @@
   border-color: var(--accent-cyan-border);
   background: var(--accent-cyan-soft);
   color: var(--text-primary);
+}
+.btn-card-secondary:active {
+  transform: scale(0.97);
 }
 
 .btn-mistake-pill {
@@ -423,6 +443,9 @@
 }
 .btn-mistake-pill:hover {
   filter: brightness(1.08);
+}
+.btn-mistake-pill:active {
+  transform: scale(0.97);
 }
 
 .btn-reset-ch {

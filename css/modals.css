@@ -79,11 +79,27 @@
   flex-direction: column;
   gap: 12px;
   box-shadow: var(--shadow-card);
-  transition: border-color 0.2s ease;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-out-expo), box-shadow 0.18s ease;
+  animation: cardRevealUp 0.22s var(--ease-out-expo) both;
 }
+
+.mistake-card-item:nth-child(2) { animation-delay: 20ms; }
+.mistake-card-item:nth-child(3) { animation-delay: 40ms; }
+.mistake-card-item:nth-child(4) { animation-delay: 60ms; }
+.mistake-card-item:nth-child(5) { animation-delay: 80ms; }
+.mistake-card-item:nth-child(6) { animation-delay: 100ms; }
+.mistake-card-item:nth-child(7) { animation-delay: 120ms; }
+.mistake-card-item:nth-child(n+8) { animation-delay: 140ms; }
 
 .mistake-card-item:hover {
   border-color: var(--accent-coral-border);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.mistake-card-item.is-removing {
+  animation: cardExitOut 0.16s ease-in forwards;
+  pointer-events: none;
 }
 
 .m-item-meta {
@@ -347,6 +363,9 @@
   box-shadow: var(--glow-cyan);
   filter: brightness(1.06);
 }
+.btn-primary:active {
+  transform: scale(0.97);
+}
 
 .btn-danger {
   background: var(--accent-coral);
@@ -362,6 +381,9 @@
 .btn-danger:hover {
   box-shadow: var(--glow-coral);
   filter: brightness(1.06);
+}
+.btn-danger:active {
+  transform: scale(0.97);
 }
 
 .btn-secondary {
@@ -379,6 +401,9 @@
   color: var(--text-primary);
   border-color: var(--border-strong);
   background: var(--bg-subtle-hover);
+}
+.btn-secondary:active {
+  transform: scale(0.97);
 }
 
 /* Exam Summary Card */
@@ -640,6 +665,9 @@
   cursor: pointer;
   transition: all 0.2s ease;
 }
+.auth-tab-btn:active {
+  transform: scale(0.97);
+}
 
 .auth-tab-btn.active {
   background: var(--bg-card);
@@ -651,12 +679,19 @@
   padding: 20px 24px;
 }
 
+#formLogin,
+#formRegister,
+#formReset {
+  animation: panelFadeIn 0.18s var(--ease-out-expo) both;
+}
+
 .auth-notice {
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   font-size: 13px;
   margin-bottom: 16px;
   line-height: 1.45;
+  animation: panelFadeIn 0.18s var(--ease-out-expo) both;
 }
 
 .auth-notice.error {
@@ -797,6 +832,7 @@
   border: 1px solid var(--accent-green-border);
   border-radius: var(--radius-md);
   text-align: center;
+  animation: panelFadeIn 0.18s var(--ease-out-expo) both;
 }
 
 .result-title {

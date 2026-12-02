@@ -172,7 +172,7 @@ export const mistakesViewMethods = {
 
       const safeQid = escapeHtml(m.id);
       return `
-        <div class="mistake-card-item">
+        <div class="mistake-card-item" data-qid="${safeQid}">
           <div class="m-item-meta">
             <span class="p-subject-tag">${escapeHtml(this.getSubjectShortName(m.part))}</span>
             <span class="p-chapter-tag">${escapeHtml(m.chapter)}</span>
@@ -239,16 +239,31 @@ export const mistakesViewMethods = {
   },
 
   markMistakeMastered(qid) {
-    DB.mistakeAction(qid, 'master');
-    if (this.state.filterChapter && DB.getMistakes(this.state.filterPart, this.state.filterChapter).count === 0) {
-      this.state.filterChapter = '';
+    const commitMaster = () => {
+      DB.mistakeAction(qid, 'master');
+      if (this.state.filterChapter && DB.getMistakes(this.state.filterPart, this.state.filterChapter).count === 0) {
+        this.state.filterChapter = '';
+      }
+      if (this.state.filterPart && DB.getMistakes(this.state.filterPart, '').count === 0) {
+        this.state.filterPart = '';
+        this.state.filterChapter = '';
+      }
+      this.loadMistakes();
+      this.loadOverview();
+    };
+    const safeSelectorVal = String(qid || '').replace(/["\\]/g, '\\$&');
+    const card = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      ? document.querySelector(`.mistake-card-item[data-qid="${safeSelectorVal}"]`)
+      : null;
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!card || reducedMotion || typeof setTimeout !== 'function') {
+      commitMaster();
+      return;
     }
-    if (this.state.filterPart && DB.getMistakes(this.state.filterPart, '').count === 0) {
-      this.state.filterPart = '';
-      this.state.filterChapter = '';
-    }
-    this.loadMistakes();
-    this.loadOverview();
+    if (card.classList.contains('is-removing')) return;
+    card.classList.add('is-removing');
+    setTimeout(commitMaster, 160);
   },
 
   startMistakesTraining() {
