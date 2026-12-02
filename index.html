@@ -13,19 +13,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="考研政治">
   <meta name="theme-color" content="#0c1017">
-  <script>try{if(localStorage.getItem('kaoyan_theme_2027')==='light'){document.documentElement.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#f6f4ef');}}catch(e){}</script>
+  <script>try{if(localStorage.getItem('kaoyan_theme_2027')==='light'){document.documentElement.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#f6f4ef');var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute('content','default');}}catch(e){}</script>
 
   <title>2027 考研政治 1000 题 · 沉浸式做题系统</title>
 
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_11">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_11">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_11">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_11">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_11">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_11">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_12">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -603,10 +603,10 @@
 
         <div class="sheet-action-list">
           <button id="btnPwaInstall" type="button" class="sheet-btn sheet-btn-highlight" data-action="trigger-pwa-install">
-            <span class="sheet-btn-icon">📲</span>
+            <span class="sheet-btn-icon" id="pwaActionIcon">📲</span>
             <div class="sheet-btn-info">
-              <span class="sheet-btn-title color-cyan">下载安装到手机桌面 (App)</span>
-              <span class="sheet-btn-sub">一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题</span>
+              <span class="sheet-btn-title color-cyan" id="pwaActionTitle">下载安装到手机桌面 (App)</span>
+              <span class="sheet-btn-sub" id="pwaActionSub">一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题</span>
             </div>
           </button>
           <button type="button" class="sheet-btn sheet-btn-danger" data-action="auth-reset-local" data-close-menu="more">
@@ -618,7 +618,7 @@
           </button>
         </div>
 
-        <div class="mobile-app-tip-box">
+        <div id="mobileAppTipBox" class="mobile-app-tip-box">
           <span class="tip-title">📱 添加到桌面变身独立 App（全屏无地址栏）：</span>
           <p style="margin-bottom: 6px;"><b>🍎 iPhone / iPad (Safari)：</b>点击底部浏览器的 <b>“分享”</b> 图标，在弹出菜单中下滑选择 <b>“添加到主屏幕”</b> 即可生成桌面 App。</p>
           <p><b>🤖 安卓手机 (Chrome / 浏览器)：</b>点击右上角菜单 <b>“⋮”</b>，选择 <b>“安装应用”</b> 或 <b>“添加到主屏幕”</b> 即可。</p>
@@ -923,6 +923,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_11"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_12"></script>
 </body>
 </html>

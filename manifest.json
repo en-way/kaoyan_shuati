@@ -6,9 +6,9 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0a0e17",
-  "theme_color": "#0a0e17",
+  "orientation": "any",
+  "background_color": "#0c1017",
+  "theme_color": "#0c1017",
   "lang": "zh-CN",
   "categories": [
     "education",

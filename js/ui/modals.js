@@ -44,7 +44,9 @@ export const modalMethods = {
 
   _restoreFocusAfterDialog() {
     if (typeof document === 'undefined') return;
-    const anyStillOpen = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).some(node => node.classList.contains('is-open'));
+    const anyStillOpen = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).some(node => {
+      return node.classList.contains('is-open') && !node.classList.contains('is-closing');
+    });
     if (anyStillOpen) return;
     const prev = this._lastFocusedEl;
     this._lastFocusedEl = null;
@@ -53,10 +55,63 @@ export const modalMethods = {
     }
   },
 
+  _animateCloseElement(el, onComplete = null) {
+    if (!el) return;
+    if (el._closeTimer) {
+      clearTimeout(el._closeTimer);
+      el._closeTimer = null;
+    }
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canAnimate = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function' && !reducedMotion;
+
+    if (!el.classList.contains('is-open') || !canAnimate) {
+      el.classList.remove('is-open', 'is-closing');
+      this.updateBodyScrollLock();
+      this._restoreFocusAfterDialog();
+      if (typeof onComplete === 'function') onComplete();
+      return;
+    }
+
+    el.classList.add('is-closing');
+    this.updateBodyScrollLock();
+    this._restoreFocusAfterDialog();
+
+    let finished = false;
+    const finalize = () => {
+      if (finished) return;
+      finished = true;
+      if (el._closeTimer) {
+        clearTimeout(el._closeTimer);
+        el._closeTimer = null;
+      }
+      el.classList.remove('is-open', 'is-closing');
+      this.updateBodyScrollLock();
+      if (typeof onComplete === 'function') onComplete();
+    };
+
+    const animTarget = (typeof el.querySelector === 'function' && el.querySelector('.modal-bottom-sheet, .drawer-panel, .modal-card')) || el;
+    if (typeof animTarget.addEventListener === 'function') {
+      const handler = () => {
+        if (typeof animTarget.removeEventListener === 'function') {
+          animTarget.removeEventListener('animationend', handler);
+        }
+        finalize();
+      };
+      animTarget.addEventListener('animationend', handler);
+    }
+    el._closeTimer = setTimeout(finalize, 210);
+  },
+
   // ================== 统一弹窗/抽屉控制器 (.is-open + 滚动锁管理) ==================
   openModal(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (el._closeTimer) {
+      clearTimeout(el._closeTimer);
+      el._closeTimer = null;
+    }
+    el.classList.remove('is-closing');
     if (typeof document !== 'undefined' && document.activeElement && !this._lastFocusedEl) {
       const cur = document.activeElement;
       if (cur !== document.body && cur !== document.documentElement) {
@@ -67,7 +122,7 @@ export const modalMethods = {
     this.updateBodyScrollLock();
 
     const focusFirst = () => {
-      if (!el.classList.contains('is-open')) return;
+      if (!el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
       const focusables = this._getFocusableElements(el);
       const target = el.querySelector('input:not([disabled]):not([type="hidden"])') || focusables[0] || el;
       if (target && typeof target.focus === 'function') {
@@ -96,18 +151,18 @@ export const modalMethods = {
     }
     const el = document.getElementById(id);
     if (!el) return false;
-    el.classList.remove('is-open');
-    this.updateBodyScrollLock();
-    this._restoreFocusAfterDialog();
+    this._animateCloseElement(el);
     return true;
   },
 
   closeAllModals() {
     if (typeof document === 'undefined') return;
     const examReport = document.getElementById('examReportModal');
-    const wasExamReportOpen = Boolean(examReport && examReport.classList.contains('is-open'));
+    const wasExamReportOpen = Boolean(examReport && examReport.classList.contains('is-open') && !examReport.classList.contains('is-closing'));
     document.querySelectorAll('.modal-backdrop, .drawer-backdrop').forEach(el => {
-      el.classList.remove('is-open');
+      if (el.classList.contains('is-open')) {
+        this._animateCloseElement(el);
+      }
     });
     if (typeof this.resolveConfirm === 'function') {
       this.resolveConfirm(false);
@@ -174,8 +229,7 @@ export const modalMethods = {
       if (!isBackdrop && !isCloseBtn && !isOkBtn) return false;
     }
     const modal = document.getElementById('confirmDialogModal');
-    if (modal) modal.classList.remove('is-open');
-    this.updateBodyScrollLock();
+    if (modal) this._animateCloseElement(modal);
     const resolver = this._confirmResolver;
     this._confirmResolver = null;
     if (typeof resolver === 'function') {
@@ -187,7 +241,7 @@ export const modalMethods = {
   updateBodyScrollLock() {
     if (typeof document === 'undefined') return;
     const isAnyOpen = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).some(el => {
-      return el.classList.contains('is-open');
+      return el.classList.contains('is-open') && !el.classList.contains('is-closing');
     });
     if (document.body) {
       document.body.classList.toggle('modal-open', isAnyOpen);
@@ -225,6 +279,10 @@ export const modalMethods = {
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
         metaTheme.setAttribute('content', target === 'light' ? '#f6f4ef' : '#0c1017');
+      }
+      const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (metaAppleStatus) {
+        metaAppleStatus.setAttribute('content', target === 'light' ? 'default' : 'black-translucent');
       }
 
       const iconEl = document.getElementById('themeToggleIcon');
@@ -366,6 +424,7 @@ export const modalMethods = {
 
   // ================== MOBILE MORE MENU ==================
   openMoreMenu() {
+    this.syncPwaStandaloneUI();
     this.openModal('moreMenuModal');
   },
 
@@ -389,27 +448,65 @@ export const modalMethods = {
 
   // ================== PWA & SERVICE WORKER ==================
   deferredInstallPrompt: null,
+  _swRegistration: null,
+
+  isStandaloneMode() {
+    if (typeof window === 'undefined') return false;
+    const mqStandalone = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+    return Boolean(mqStandalone || window.navigator?.standalone === true);
+  },
+
+  syncPwaStandaloneUI() {
+    if (typeof document === 'undefined') return;
+    const standalone = this.isStandaloneMode();
+    const tipBox = document.getElementById('mobileAppTipBox');
+    if (tipBox) tipBox.style.display = standalone ? 'none' : '';
+    const iconEl = document.getElementById('pwaActionIcon');
+    const titleEl = document.getElementById('pwaActionTitle');
+    const subEl = document.getElementById('pwaActionSub');
+    if (standalone) {
+      if (iconEl) iconEl.textContent = '🔄';
+      if (titleEl) titleEl.textContent = '检查应用版本与离线缓存';
+      if (subEl) subEl.textContent = '检测最新题库资源并查看当前离线可用状态';
+    } else {
+      if (iconEl) iconEl.textContent = '📲';
+      if (titleEl) titleEl.textContent = '下载安装到手机桌面 (App)';
+      if (subEl) subEl.textContent = '一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题';
+    }
+  },
 
   initPwaInstall() {
+    this.syncPwaStandaloneUI();
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       this.deferredInstallPrompt = e;
-      const btn = document.getElementById('btnPwaInstall');
-      if (btn) btn.style.display = 'flex';
+      this.syncPwaStandaloneUI();
       console.log('[PWA] beforeinstallprompt captured, ready to install.');
     });
 
     window.addEventListener('appinstalled', () => {
       this.deferredInstallPrompt = null;
+      this.syncPwaStandaloneUI();
       console.log('[PWA] App successfully installed to desktop/home screen.');
       this.showToast('🎉 应用已成功添加到手机桌面，后续可直接从主屏幕全屏启动！', 'success', 4500);
     });
   },
 
   async triggerPwaInstall() {
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    if (isStandalone) {
-      this.showToast('💡 应用当前已经在手机桌面 App 独立全屏模式中运行！', 'info', 3500);
+    if (this.isStandaloneMode()) {
+      let cachedBankCount = 0;
+      try {
+        if (typeof caches !== 'undefined') {
+          const bankCache = await caches.open('ky-quiz-banks-v1');
+          const keys = await bankCache.keys();
+          cachedBankCount = keys.length;
+        }
+      } catch (_) {}
+      if (this._swRegistration && typeof this._swRegistration.update === 'function') {
+        try { await this._swRegistration.update(); } catch (_) {}
+      }
+      const cacheNote = cachedBankCount > 0 ? `，已离线缓存 ${cachedBankCount} 份题库` : '';
+      this.showToast(`✅ 当前已在独立 App 模式运行（版本 ${KY_CONFIG.ASSET_VERSION}${cacheNote}）`, 'success', 3800);
       return;
     }
 
@@ -446,6 +543,7 @@ export const modalMethods = {
       const doRegister = () => {
         navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
           .then((reg) => {
+            this._swRegistration = reg;
             console.log('[PWA] Service Worker registered with scope:', reg.scope);
             reg.update().catch(() => {});
             reg.onupdatefound = () => {

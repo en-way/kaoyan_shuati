@@ -7,6 +7,10 @@
   padding: 0;
 }
 
+html {
+  overscroll-behavior-y: contain;
+}
+
 body {
   font-family: var(--font-family);
   background-color: var(--bg-main);
@@ -22,11 +26,19 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: clip;
+  overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+button,
+a,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
 }
 
 /* 等宽数字对齐 (防止计时器、题号、统计跳动) */
@@ -507,7 +519,7 @@ body.modal-open {
 /* ================== APP TOAST NOTIFICATIONS ================== */
 .app-toast-container {
   position: fixed;
-  top: 18px;
+  top: calc(14px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 99999;
@@ -516,11 +528,13 @@ body.modal-open {
   align-items: center;
   gap: 8px;
   pointer-events: none;
-  max-width: 90vw;
+  width: calc(100vw - 24px);
+  max-width: 420px;
 }
 
 .app-toast {
   pointer-events: auto;
+  max-width: 100%;
   padding: 9px 18px;
   border-radius: var(--radius-full);
   font-size: 13.5px;

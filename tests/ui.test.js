@@ -158,15 +158,18 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     }
   });
 
-  await t.test('manifest.json 应为合法 JSON 且采用根路径 id / start_url / scope', () => {
+  await t.test('manifest.json 应为合法 JSON 且采用根路径 id / start_url / scope 与一致背景色', () => {
     const raw = fs.readFileSync(path.resolve('manifest.json'), 'utf8');
     const manifest = JSON.parse(raw);
     assert.equal(manifest.id, '/');
     assert.equal(manifest.start_url, '/');
     assert.equal(manifest.scope, '/');
+    assert.equal(manifest.background_color, '#0c1017');
+    assert.equal(manifest.theme_color, '#0c1017');
+    assert.equal(manifest.orientation, 'any');
   });
 
-  await t.test('index.html 与 css/tokens.css 应具备浅色护眼首屏防闪屏机制', () => {
+  await t.test('index.html 与 css/tokens.css 应具备浅色护眼首屏防闪屏及 iOS 状态栏联动机制', () => {
     const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
     const scriptMatch = html.match(/<meta\s+name="theme-color"[^>]*>\s*<script>([\s\S]*?)<\/script>[\s\S]*?<link\s+rel="stylesheet"\s+href="css\/tokens\.css/);
     assert.ok(scriptMatch, 'index.html 应在 <meta name="theme-color"> 之后、tokens.css 之前内联同步主题脚本');
@@ -175,12 +178,14 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(inlineCode, /kaoyan_theme_2027/);
     assert.match(inlineCode, /data-theme['"],\s*['"]light['"]/);
     assert.match(inlineCode, /#f6f4ef/i);
+    assert.match(inlineCode, /apple-mobile-web-app-status-bar-style/);
 
     const tokensCss = fs.readFileSync(path.resolve('css/tokens.css'), 'utf8');
     assert.match(tokensCss, /html\[data-theme="light"\]\s+body/);
+    assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   });
 
-  await t.test('CI 工作流、云同步安全、A11y/无缩放锁定与状态机防回归校验', () => {
+  await t.test('CI 工作流、云同步安全、移动端防遮挡/退场动画、Standalone PWA 与状态机防回归校验', () => {
     const ci = fs.readFileSync(path.resolve('.github/workflows/ci.yml'), 'utf8');
     assert.match(ci, /tests\/ui\.test\.js/);
     assert.match(ci, /tests\/auth\.test\.js/);
@@ -200,13 +205,23 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(html.includes('questionMoreModal'), false, '已移除死代码弹窗 #questionMoreModal');
     assert.match(html, /id="authModal"[^>]*role="dialog"[^>]*aria-modal="true"/);
     assert.match(html, /label\s+for="loginUsername"/);
+    assert.match(html, /id="mobileAppTipBox"/);
+
+    const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
+    assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
+    assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*env\(safe-area-inset-top/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
     assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(respCss, /\.practice-bottom-bar\s*\{[\s\S]*position:\s*static/);
+    assert.match(respCss, /@keyframes\s+slideDown/);
+    assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
 
     const modalsCss = fs.readFileSync(path.resolve('css/modals.css'), 'utf8');
     assert.match(modalsCss, /#confirmDialogModal\s*\{[\s\S]*z-index:\s*1100/);
+    assert.match(modalsCss, /\.modal-backdrop\.is-closing/);
+    assert.match(modalsCss, /@keyframes\s+slideOutRight/);
 
     // 轻量行为断言：全科无章节错题特训切全库模考应被拦截；exam_review 允许显示解析
     let warned = 0;
@@ -223,5 +238,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const pvSrc = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
     assert.match(pvSrc, /DB\.questionsMap\s*&&\s*DB\.questionsMap\[qItem\.id\]/, 'exam_review 快照必须从原始题库回填答案与解析');
+
+    const modalsSrc = fs.readFileSync(path.resolve('js/ui/modals.js'), 'utf8');
+    assert.match(modalsSrc, /syncPwaStandaloneUI\s*\(/);
+    assert.match(modalsSrc, /_animateCloseElement\s*\(/);
   });
 });

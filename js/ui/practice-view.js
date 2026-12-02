@@ -353,6 +353,14 @@ export const practiceViewMethods = {
       }
     }
     this.renderQuestion();
+    if (evalNow && typeof window !== 'undefined' && window.innerWidth <= 768 && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        const panel = document.getElementById('explanationPanel');
+        if (panel && panel.style.display !== 'none' && typeof panel.scrollIntoView === 'function') {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
   },
 
   animateCard(direction = 'left') {

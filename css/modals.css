@@ -155,6 +155,49 @@
   display: flex;
 }
 
+.modal-backdrop.is-open {
+  animation: backdropFadeIn 0.18s ease forwards;
+}
+
+.drawer-backdrop.is-open {
+  animation: backdropFadeIn 0.18s ease forwards;
+}
+
+.modal-backdrop.is-closing,
+.drawer-backdrop.is-closing {
+  display: flex;
+  pointer-events: none;
+  animation: backdropFadeOut 0.18s ease forwards;
+}
+
+.modal-backdrop.is-closing .modal-card {
+  animation: modalPopOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.drawer-backdrop.is-closing .drawer-panel {
+  animation: slideOutRight 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalPopOut {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(0.96); opacity: 0; }
+}
+
+@keyframes slideOutRight {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
 #confirmDialogModal {
   z-index: 1100;
 }
@@ -383,7 +426,9 @@
 
 .metric-item {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 6px;
   font-size: 14px;
 }
 
@@ -391,7 +436,7 @@
   border: 1px solid var(--accent-cyan-border);
   background: var(--accent-cyan-soft);
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: 5px 10px;
 }
 .metric-item-highlight .m-label {
   color: var(--accent-cyan);
@@ -402,8 +447,8 @@
   font-weight: 700;
 }
 
-.metric-item .m-label { color: var(--text-muted); }
-.metric-item .m-val { font-weight: 700; font-family: var(--font-mono); }
+.metric-item .m-label { color: var(--text-muted); white-space: nowrap; }
+.metric-item .m-val { font-weight: 700; font-family: var(--font-mono); white-space: nowrap; }
 
 .report-list-box {
   max-height: 240px;
@@ -540,8 +585,9 @@
 .grid-q-btn.is-flagged::after { content: '★'; position: absolute; top: 2px; right: 2px; font-size: 9px; color: var(--accent-amber); }
 
 .drawer-footer {
-  padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 16px max(16px, calc(16px + env(safe-area-inset-bottom, 0px)));
   border-top: 1px solid var(--border-color);
+  flex-shrink: 0;
 }
 
 .btn-block {
@@ -556,6 +602,7 @@
 }
 
 .drawer-footer .btn-block {
+  min-height: 44px;
   background: var(--btn-solid-green-bg, #047857);
   color: #ffffff;
 }
@@ -936,6 +983,8 @@
 .btn-sm {
   padding: 5px 10px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================

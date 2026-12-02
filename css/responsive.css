@@ -2,8 +2,13 @@
    css/responsive.css - 移动端、平板、1025-1280px 中屏与 >=1024px 宽屏双栏响应式体系
    ========================================================================== */
 @keyframes slideUp {
-  from { opacity: 0.92; transform: translateY(14px); }
+  from { opacity: 0.92; transform: translateY(100%); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideDown {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0.92; transform: translateY(100%); }
 }
 
 /* ================== MOBILE-FIRST ADAPTATIONS ================== */
@@ -138,13 +143,35 @@
   }
 
   .btn-card-primary, .btn-card-secondary {
+    min-height: 40px;
     padding: 8px 6px;
     font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-mistake-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .btn-reset-ch {
+    min-height: 36px;
+    padding: 6px 8px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .app-toast-container {
+    top: calc(54px + env(safe-area-inset-top, 0px));
   }
 
   /* Practice View on Mobile */
   #viewPractice {
-    padding: 6px 10px calc(114px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 10px calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   .practice-toolbar {
@@ -152,25 +179,25 @@
   }
 
   .question-card {
-    padding: 15px 14px;
-    gap: 13px;
+    padding: 13px 12px;
+    gap: 11px;
     border-radius: 12px;
   }
 
   .q-stem {
     font-size: var(--fs-stem);
-    line-height: 1.68;
+    line-height: 1.66;
   }
 
   .q-sub-items {
     padding: 10px 12px;
     font-size: var(--fs-sub);
-    line-height: 1.62;
+    line-height: 1.6;
   }
 
   .option-item {
-    min-height: 48px;
-    padding: 10px 12px;
+    min-height: 44px;
+    padding: 9px 11px;
     gap: 10px;
   }
 
@@ -207,13 +234,12 @@
 
   .practice-bottom-bar {
     gap: 8px;
-    position: sticky;
-    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg-main);
-    border-top: 1px solid var(--border-color);
-    margin: 0 -10px;
-    padding: 8px 10px;
-    z-index: 50;
+    position: static;
+    background: transparent;
+    border-top: none;
+    margin: 4px 0 0;
+    padding: 8px 0 4px;
+    z-index: auto;
   }
 
   .ctrl-btn {
@@ -275,13 +301,16 @@
   .m-badge-count {
     position: absolute;
     top: 2px;
-    right: 25%;
+    right: calc(50% - 22px);
+    min-width: 16px;
+    line-height: 1.1;
     background: var(--accent-coral);
     color: #fff;
     font-size: 9px;
     font-weight: 800;
     padding: 1px 5px;
     border-radius: var(--radius-full);
+    text-align: center;
   }
 
   /* Drawer mobile width */
@@ -316,7 +345,11 @@
     align-self: flex-end;
     margin: 0 !important;
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-    animation: slideUp 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .modal-backdrop.is-closing .modal-bottom-sheet {
+    animation: slideDown 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 
   /* 多选确认提交条在小屏下垂直自适应 */
@@ -547,10 +580,15 @@
 
   .m-item-footer button {
     flex: 1;
+    min-height: 40px;
     justify-content: center;
     padding: 8px 10px;
     font-size: 12px;
     white-space: nowrap;
+  }
+
+  .modal-footer button {
+    min-height: 40px;
   }
 
   /* 移动端 thumb 拇指舒适热区扩展 (Apple HIG & WCAG) */
@@ -1257,5 +1295,49 @@
 @media (min-width: 1720px) {
   #viewHub .chapters-grid {
     grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ================== MOBILE LANDSCAPE / SHORT VIEWPORT (<= 500px height) ================== */
+@media (max-height: 500px) and (orientation: landscape) {
+  .app-header {
+    height: 44px;
+    min-height: 44px;
+  }
+  #viewPractice {
+    padding: 10px 14px 20px;
+  }
+  .practice-toolbar {
+    padding: 6px 12px;
+    gap: 6px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .question-card {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .option-item {
+    min-height: 40px;
+    padding: 7px 12px;
+  }
+  .modal-card {
+    max-height: calc(100dvh - 16px);
+  }
+  .modal-header {
+    padding: 10px 16px;
+  }
+  .auth-tab-btn {
+    padding: 6px 4px;
+  }
+  .auth-body {
+    padding: 12px 18px;
+  }
+  .form-group {
+    margin-bottom: 10px;
+  }
+  .modal-footer {
+    padding: 10px 16px;
   }
 }
