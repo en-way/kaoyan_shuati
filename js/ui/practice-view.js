@@ -489,7 +489,7 @@ export const practiceViewMethods = {
     }
 
     const data = DB.submitExam(this.state.currentPart, this.state.currentChapter, this.state.examDraftAnswers);
-    const resultByQid = new Map((data.results || []).map(r => [r.qid, r]));
+    const resultByQid = new Map((data.results || []).map(r => [r.id, r]));
     const latestAnswers = (DB.getUserData && DB.getUserData().answers) ? DB.getUserData().answers : {};
     this.state.lastExamSnapshot = {
       part: this.state.currentPart,

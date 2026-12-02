@@ -112,8 +112,8 @@ Cloudflare 会在 15~30 秒内完成全球边缘节点部署！
 > - 登录 [Cloudflare Dashboard](https://dash.cloudflare.com/)；
 > - 进入你的 Pages 项目 -> 点击 **设置 (Settings)** -> **环境变量 (Environment variables)**；
 > - 找到 `ADMIN_SECRET` -> 点击右侧 **编辑**（Edit）-> 输入全新密码 -> 点击 **保存**；
-> - 此时密钥已在后台即刻更新生效！在前端网页点击管理员弹窗中的 **「🔍 测试密钥」**，输入新密码即可秒级校验连通性！
-> - 若尚未配置该变量，系统会自动启用初始备用密钥 `KAOYAN_ADMIN_SECRET_2027` 兜底，绝不影响基础使用。
+> - 此时密钥已在后台更新生效（修改环境变量后需触发或等待一次新部署生效）；在前端网页点击管理员弹窗中的 **「🔍 测试密钥」**，输入新密码即可秒级校验连通性！
+> - ⚠️ **安全约束（Fail-Closed）**：生产环境**必须在环境变量同时配置 `JWT_SECRET` 与 `ADMIN_SECRET`**；仓库不提供任何内置默认密钥兜底，未配置时接口将明确返回 `500 CONFIG_ERROR` 并拒绝服务。
 
 ---
 
@@ -147,8 +147,8 @@ Cloudflare 会在 15~30 秒内完成全球边缘节点部署！
 
 ### 1. 本地预演与回归检查
 ```bash
-# 运行全部 17 项零依赖单元测试（判题、本地旧数据迁移、云端时间戳合并与 409 乐观锁）
-node --test tests/quiz.test.js tests/store.test.js tests/sync.test.js tests/api.test.js
+# 运行全部 7 套零依赖单元测试（判题、本地迁移、云端同步/409乐观锁、网络层、鉴权/限流、前端同步状态机、UI契约）
+npm test
 
 # 本地全栈模拟（测试老数据迁移、年份切换、离线刷新与多端同步）
 npx wrangler pages dev .

@@ -46,11 +46,17 @@
 ├── wrangler.toml.example             # Cloudflare Pages & D1 绑定配置模板
 ├── DEPLOY_TO_CLOUDFLARE.md           # Cloudflare Pages + D1 完整部署指南
 ├── css/
-│   └── style.css                     # 暗黑/护眼主题与移动端自适应样式
+│   ├── tokens.css                    # 双主题 Token、流体字号引擎与关键帧动效
+│   ├── base.css                      # 全局重置、吸顶导航栏与全局 Toast
+│   ├── hub.css                       # 题库大厅、多题库切换栏与章节卡片
+│   ├── practice.css                  # 刷题卡片、工具栏与选项交互样式
+│   ├── modals.css                    # 弹窗/抽屉 (.is-open)、备份/错题与认证面板
+│   ├── responsive.css                # 移动端/平板/宽屏双栏与横屏自适应
+│   └── style.css                     # 模块化样式聚合兼容层
 ├── data/
 │   ├── catalog.json                  # 多题库/多年份目录清单
 │   ├── questions.sample.json         # 5 道脱敏示例题 (公开演示/本地联调)
-│   ├── questions.json                # 默认题库兼容入口
+│   ├── questions.json                # 默认题库兼容入口 (与 2027_1000.json 保持一致)
 │   └── banks/
 │       └── 2027_1000.json            # 2027 考研政治 1000 题标准题库
 ├── js/
@@ -63,21 +69,30 @@
 │   ├── core/
 │   │   ├── quiz.js                   # 纯函数判题、紧凑数组编解码、统计与错题引擎
 │   │   ├── exam.js                   # 章节模考计分与成绩单引擎
-│   │   └── sync.js                   # 云同步调度、防抖拦截与 409 冲突拉取合并
+│   │   ├── sync.js                   # 账号认证与云同步控制器聚合入口
+│   │   ├── auth-ui.js                # 登录/注册/密码重置弹窗与账号状态 UI
+│   │   ├── admin-ui.js               # 管理员重置码面板与会话级密钥管理
+│   │   └── cloud-sync.js             # 多题库云同步、指纹防抖与 409 冲突合并
 │   └── ui/
-│       ├── views.js                  # 大厅、刷题区、答题卡、错题本与题库切换器渲染
-│       └── modals.js                 # 登录注册、管理员面板、备份导入导出与弹窗交互
+│       ├── views.js                  # 视图聚合与全站事件委托 (data-action)
+│       ├── hub-view.js               # 大厅统计总览、多题库切换与章节卡片
+│       ├── practice-view.js          # 刷题流、模式切换、答题卡抽屉与模考复盘
+│       ├── practice-controls.js      # 计时器、移动端手势切题与键盘快捷键
+│       ├── mistakes-view.js          # 错题本筛选、单题重刷与已攻克标记
+│       ├── explanation-renderer.js   # 移动内嵌与桌面粘性双解析面板共享渲染
+│       ├── sanitize.js               # HTML 与属性安全转义工具
+│       └── modals.js                 # 弹窗/抽屉动画控制、双主题、字号、JSON备份与 PWA
 ├── functions/
 │   ├── schema.sql                    # D1 数据库最新完整建表规范
 │   ├── migrations/
 │   │   └── 001_add_bank_id.sql       # 老库无损升级复合主键 (user_id, bank_id) 迁移脚本
 │   ├── api/
-│   │   ├── auth/                     # 注册、登录、会话校验、改密、注销与重置密码
+│   │   ├── auth/                     # 注册、登录、会话校验与密码重置
 │   │   ├── admin/                    # 管理员密钥校验与重置码签发
 │   │   └── progress/
 │   │       └── sync.js               # 多题库云端进度拉取 (GET) 与智能合并/覆盖同步 (POST)
-│   └── utils/                        # Web Crypto 鉴权、参数校验、HTTP 辅助与常量
-└── tests/                            # 基于 node:test 的零依赖自动化回归测试套件
+│   └── utils/                        # Web Crypto 鉴权、限流、自动迁移、校验与 HTTP 辅助
+└── tests/                            # 基于 node:test 的 7 套零依赖自动化回归测试套件
 ```
 
 ---

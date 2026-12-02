@@ -277,6 +277,19 @@ export function computeOverview(questionsData, userData) {
     };
   }
 
+  const qIdsByPartChapter = new Map();
+  const validQidSet = new Set();
+  for (const q of questionsData.questions) {
+    validQidSet.add(q.id);
+    const key = `${q.part}\0${q.chapter}`;
+    let bucket = qIdsByPartChapter.get(key);
+    if (!bucket) {
+      bucket = [];
+      qIdsByPartChapter.set(key, bucket);
+    }
+    bucket.push(q.id);
+  }
+
   const subjects = [];
   for (const [partName, chapters] of Object.entries(questionsData.subjects_tree)) {
     const subjectInfo = {
@@ -293,14 +306,23 @@ export function computeOverview(questionsData, userData) {
       const singleCnt = typesCnt['单项选择题'] || 0;
       const multiCnt = typesCnt['多项选择题'] || 0;
       const chTotal = singleCnt + multiCnt;
-      const chQIds = questionsData.questions
-        .filter(q => q.part === partName && q.chapter === chName)
-        .map(q => q.id);
+      const chQIds = qIdsByPartChapter.get(`${partName}\0${chName}`) || [];
 
-      const chAnswered = chQIds.filter(qid => answers[qid] && answers[qid].selected && answers[qid].selected.length > 0).length;
-      const chGraded = chQIds.filter(qid => answers[qid] && (answers[qid].is_correct === true || answers[qid].is_correct === false)).length;
-      const chCorrect = chQIds.filter(qid => answers[qid] && answers[qid].is_correct === true).length;
-      const chMistakes = chQIds.filter(qid => mistakes[qid] && !mistakes[qid].mastered).length;
+      let chAnswered = 0;
+      let chGraded = 0;
+      let chCorrect = 0;
+      let chMistakes = 0;
+      for (const qid of chQIds) {
+        const a = answers[qid];
+        if (a) {
+          if (a.selected && a.selected.length > 0) chAnswered++;
+          if (a.is_correct === true || a.is_correct === false) {
+            chGraded++;
+            if (a.is_correct === true) chCorrect++;
+          }
+        }
+        if (mistakes[qid] && !mistakes[qid].mastered) chMistakes++;
+      }
       const chAccuracy = chGraded > 0 ? Math.round((chCorrect / chGraded) * 1000) / 10 : 0;
 
       subjectInfo.chapters.push({
@@ -329,11 +351,21 @@ export function computeOverview(questionsData, userData) {
     subjects.push(subjectInfo);
   }
 
-  const validQidSet = new Set(questionsData.questions.map(q => q.id));
-  const totalAnswered = Object.entries(answers).filter(([qid, a]) => validQidSet.has(qid) && a && a.selected && a.selected.length > 0).length;
-  const totalGraded = Object.entries(answers).filter(([qid, a]) => validQidSet.has(qid) && a && (a.is_correct === true || a.is_correct === false)).length;
-  const totalCorrect = Object.entries(answers).filter(([qid, a]) => validQidSet.has(qid) && a && a.is_correct === true).length;
-  const totalMistakes = Object.entries(mistakes).filter(([qid, m]) => validQidSet.has(qid) && m && !m.mastered).length;
+  let totalAnswered = 0;
+  let totalGraded = 0;
+  let totalCorrect = 0;
+  for (const [qid, a] of Object.entries(answers)) {
+    if (!validQidSet.has(qid) || !a) continue;
+    if (a.selected && a.selected.length > 0) totalAnswered++;
+    if (a.is_correct === true || a.is_correct === false) {
+      totalGraded++;
+      if (a.is_correct === true) totalCorrect++;
+    }
+  }
+  let totalMistakes = 0;
+  for (const [qid, m] of Object.entries(mistakes)) {
+    if (validQidSet.has(qid) && m && !m.mastered) totalMistakes++;
+  }
   const overallAccuracy = totalGraded > 0 ? Math.round((totalCorrect / totalGraded) * 1000) / 10 : 0;
 
   return {

@@ -81,8 +81,8 @@ export const mistakesViewMethods = {
     const currentChapter = this.state.filterChapter || '';
 
     let chHtml = '';
-    if (currentPart && statsByPart && statsByPart[currentPart]) {
-      const pStat = statsByPart[currentPart];
+    if (currentPart) {
+      const pStat = (statsByPart && statsByPart[currentPart]) || { count: 0, chapters: {} };
       chHtml += `<option value="">全部章节 (${pStat.count}题)</option>`;
       Object.entries(pStat.chapters).forEach(([chName, count]) => {
         const sel = chName === currentChapter ? 'selected' : '';
@@ -240,6 +240,13 @@ export const mistakesViewMethods = {
 
   markMistakeMastered(qid) {
     DB.mistakeAction(qid, 'master');
+    if (this.state.filterChapter && DB.getMistakes(this.state.filterPart, this.state.filterChapter).count === 0) {
+      this.state.filterChapter = '';
+    }
+    if (this.state.filterPart && DB.getMistakes(this.state.filterPart, '').count === 0) {
+      this.state.filterPart = '';
+      this.state.filterChapter = '';
+    }
     this.loadMistakes();
     this.loadOverview();
   },

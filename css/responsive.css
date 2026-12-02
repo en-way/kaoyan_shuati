@@ -628,11 +628,6 @@
     font-size: 12px;
   }
 
-  .q-more-mode-btn {
-    min-height: 44px;
-    padding: 12px 14px;
-  }
-
   .q-tag-badge, .p-type-tag {
     white-space: nowrap;
     flex-shrink: 0;
@@ -744,6 +739,7 @@
   }
 
   #themeToggleText,
+  #btnOpenBackup > span,
   #btnDownloadCloud > span:not(.sync-icon) {
     display: none;
   }

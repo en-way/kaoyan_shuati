@@ -48,7 +48,10 @@ export function gradeChapterExam(questionsData, userData, part, chapter, nowIso 
         scoreEarned = pointWeight;
         earnedPoints += pointWeight;
         rec.is_correct = true;
-        if (userData.mistakes[qid]) userData.mistakes[qid].mastered = true;
+        if (userData.mistakes[qid]) {
+          userData.mistakes[qid].mastered = true;
+          userData.mistakes[qid].last_wrong_time = nowIso;
+        }
       } else {
         wrongCnt++;
         isCorr = false;

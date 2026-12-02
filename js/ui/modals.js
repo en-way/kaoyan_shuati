@@ -415,6 +415,70 @@ export const modalMethods = {
   },
 
   // ================== 本地 JSON 备份导出与导入 ==================
+  openBackupModal() {
+    const meta = DB.getBankMeta(DB.currentBankId);
+    const userData = DB.getUserData(DB.currentBankId);
+    const answeredCount = Object.values(userData.answers || {}).filter(a => a && Array.isArray(a.selected) && a.selected.length > 0).length;
+    const mistakeCount = Object.values(userData.mistakes || {}).filter(m => m && !m.mastered).length;
+    const nameEl = document.getElementById('backupBankName');
+    const statsEl = document.getElementById('backupBankStats');
+    if (nameEl) nameEl.textContent = (meta && (meta.title || meta.shortTitle)) || DB.currentBankId;
+    if (statsEl) statsEl.textContent = `已作答 ${answeredCount} 题 · 待攻克错题 ${mistakeCount} 题`;
+    this.openModal('backupModal');
+  },
+
+  pickBackupFile() {
+    const input = document.getElementById('backupFileInput');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  },
+
+  async handleBackupFileChange(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const clearInput = () => {
+      try { input.value = ''; } catch (_) {}
+    };
+
+    if (file.size > 5 * 1024 * 1024) {
+      clearInput();
+      this.showToast('❌ 备份文件过大（上限 5MB）', 'error');
+      return;
+    }
+
+    let rawText = '';
+    try {
+      rawText = await file.text();
+    } catch (_) {
+      clearInput();
+      this.showToast('❌ 无法读取所选备份文件', 'error');
+      return;
+    }
+
+    const curData = DB.getUserData(DB.currentBankId);
+    const hasLocal = Object.keys(curData.answers || {}).length > 0 || Object.keys(curData.mistakes || {}).length > 0;
+    if (hasLocal) {
+      const ok = await this.showConfirm({
+        title: '确认导入本地备份',
+        message: '导入备份将用文件中的做题与错题记录更新当前题库本地存档（如已登录账号，同步时将按最新时间戳智能合并）。确定继续导入吗？',
+        confirmText: '确认导入',
+        cancelText: '取消',
+        danger: false
+      });
+      if (!ok) {
+        clearInput();
+        return;
+      }
+    }
+
+    clearInput();
+    const res = this.importProgress(rawText);
+    if (res && res.success) {
+      this.closeModal('backupModal');
+    }
+  },
+
   exportProgress() {
     const payload = DB.exportBackupPayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -425,7 +489,7 @@ export const modalMethods = {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     this.showToast('📦 已导出当前题库学习记录备份 JSON', 'success');
   },
 
@@ -435,7 +499,22 @@ export const modalMethods = {
       this.showToast(`❌ 导入失败: ${res.error}`, 'error');
       return res;
     }
+    if (this.auth && typeof this.auth.refreshBankSyncState === 'function') {
+      this.auth.refreshBankSyncState(DB.currentBankId);
+    }
     this.loadOverview();
+    if (this.state.currentView === 'mistakes' && typeof this.loadMistakes === 'function') {
+      this.loadMistakes();
+    } else if (
+      this.state.currentView === 'practice'
+      && this.state.currentPart
+      && this.state.practiceMode !== 'exam'
+      && this.state.practiceMode !== 'exam_review'
+      && typeof this.startPractice === 'function'
+    ) {
+      const curQ = typeof this.getCurrentQuestion === 'function' ? this.getCurrentQuestion() : null;
+      this.startPractice(this.state.currentPart, this.state.currentChapter, this.state.currentType, this.state.practiceMode, curQ ? curQ.id : null);
+    }
     this.showToast(`✅ 成功导入 ${res.answeredCount} 条作答与 ${res.mistakesCount} 条错题记录`, 'success');
     return res;
   },

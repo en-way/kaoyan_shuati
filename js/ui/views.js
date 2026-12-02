@@ -123,6 +123,16 @@ export const viewMethods = {
         case 'trigger-pwa-install':
           this.triggerPwaInstall();
           break;
+        case 'open-backup':
+          this._closeMenuIfNeeded(actionEl);
+          this.openBackupModal();
+          break;
+        case 'export-backup':
+          this.exportProgress();
+          break;
+        case 'import-backup-pick':
+          this.pickBackupFile();
+          break;
 
         // ---- 刷题区控制 ----
         case 'open-drawer':
@@ -251,6 +261,8 @@ export const viewMethods = {
         this.onPartFilterChange();
       } else if (action === 'filter-chapter') {
         this.onChapterFilterChange();
+      } else if (action === 'backup-file-change') {
+        this.handleBackupFileChange(target);
       }
     });
 

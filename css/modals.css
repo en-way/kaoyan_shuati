@@ -592,13 +592,20 @@
 
 .btn-block {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 700;
+  padding: 11px 16px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.btn-block:not(.btn-secondary):not(.btn-danger) {
   background: var(--accent-cyan);
   color: var(--accent-on-primary);
   border: none;
-  font-weight: 700;
-  padding: 11px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
 }
 
 .drawer-footer .btn-block {
@@ -841,13 +848,6 @@
   color: var(--text-muted);
 }
 
-.m-user-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .m-user-status-card {
   display: flex;
   flex-direction: column;
@@ -974,10 +974,46 @@
   flex: 1;
 }
 
-.m-user-btn-group {
+.backup-summary-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.backup-bank-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.backup-bank-stats {
+  font-size: 12.5px;
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.backup-hint-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.backup-hint-text code {
+  background: var(--bg-subtle-hover);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--accent-cyan);
+}
+
+.backup-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .btn-sm {

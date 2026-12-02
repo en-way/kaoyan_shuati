@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20271123_${VERSION}_13`;
+const ASSET_VER = `20271123_${VERSION}_14`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -114,10 +114,10 @@ self.addEventListener('fetch', (event) => {
       caches.open(BANK_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request);
         const networkFetch = fetch(request, { cache: 'no-cache' })
-          .then((res) => {
+          .then(async (res) => {
             const cleaned = cleanResponse(res);
             if (cleaned && cleaned.status === 200) {
-              cache.put(request, cleaned.clone());
+              await cache.put(request, cleaned.clone());
             }
             return cleaned;
           })

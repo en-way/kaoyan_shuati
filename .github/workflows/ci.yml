@@ -49,6 +49,7 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
+            const crypto = require("crypto");
             const catalog = JSON.parse(fs.readFileSync("data/catalog.json", "utf8"));
             if (!catalog.defaultBankId || !Array.isArray(catalog.banks) || catalog.banks.length === 0) {
               throw new Error("Invalid data/catalog.json structure");
@@ -69,5 +70,13 @@ jobs:
             if (fs.existsSync("data/questions.json")) validateBank("data/questions.json");
             for (const b of catalog.banks) {
               if (fs.existsSync(b.file)) validateBank(b.file);
+            }
+            if (fs.existsSync("data/questions.json") && fs.existsSync("data/banks/2027_1000.json")) {
+              const h1 = crypto.createHash("sha256").update(fs.readFileSync("data/questions.json")).digest("hex");
+              const h2 = crypto.createHash("sha256").update(fs.readFileSync("data/banks/2027_1000.json")).digest("hex");
+              if (h1 !== h2) {
+                throw new Error(`data/questions.json (${h1}) != data/banks/2027_1000.json (${h2})`);
+              }
+              console.log(`[Parity OK] data/questions.json == data/banks/2027_1000.json (${h1.slice(0, 12)})`);
             }
           '

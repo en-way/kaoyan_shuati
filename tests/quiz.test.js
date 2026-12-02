@@ -189,4 +189,26 @@ describe('js/core/quiz.js & js/core/exam.js 纯函数判题与统计引擎', () 
     assert.equal(overview.total_mistakes, 0);
     assert.equal(overview.overall_accuracy, 100);
   });
+
+  it('gradeChapterExam: 兜底路径判对旧错题应同步刷新 last_wrong_time 以便云端同步', () => {
+    const userData = {
+      answers: {
+        Q_0001: { selected: ['B'], is_correct: null }
+      },
+      mistakes: {
+        Q_0001: {
+          question_id: 'Q_0001',
+          wrong_count: 1,
+          last_selected: ['A'],
+          mastered: false,
+          last_wrong_time: '2026-01-01T00:00:00.000Z'
+        }
+      }
+    };
+    const nowIso = '2026-12-01T12:00:00.000Z';
+    const report = gradeChapterExam(sampleBank, userData, '第一部分 马克思主义基本原理', '导论', nowIso);
+    assert.equal(report.correct_count, 1);
+    assert.equal(userData.mistakes.Q_0001.mastered, true);
+    assert.equal(userData.mistakes.Q_0001.last_wrong_time, nowIso);
+  });
 });

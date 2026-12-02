@@ -222,6 +222,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(modalsCss, /#confirmDialogModal\s*\{[\s\S]*z-index:\s*1100/);
     assert.match(modalsCss, /\.modal-backdrop\.is-closing/);
     assert.match(modalsCss, /@keyframes\s+slideOutRight/);
+    assert.match(modalsCss, /\.btn-block:not\(\.btn-secondary\):not\(\.btn-danger\)/);
 
     // 轻量行为断言：全科无章节错题特训切全库模考应被拦截；exam_review 允许显示解析
     let warned = 0;
@@ -243,12 +244,20 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(modalsSrc, /syncPwaStandaloneUI\s*\(/);
     assert.match(modalsSrc, /_animateCloseElement\s*\(/);
     assert.match(modalsSrc, /e\.target\s*!==\s*animTarget/);
+    assert.match(modalsSrc, /setTimeout\(\(\)\s*=>\s*URL\.revokeObjectURL\(url\),\s*1500\)/);
     assert.match(swContent, /event\.waitUntil\(networkFetch\)/);
+    assert.match(swContent, /await\s+cache\.put\(request,\s*cleaned\.clone\(\)\)/);
     assert.match(respCss, /\.practice-toolbar\s+\.btn-mode-pill[\s\S]*?white-space:\s*nowrap/);
     const authUiSrc = fs.readFileSync(path.resolve('js/core/auth-ui.js'), 'utf8');
     assert.match(authUiSrc, /setAttribute\(\s*['"]aria-selected['"]/);
+    assert.match(ci, /sha256[\s\S]*data\/questions\.json[\s\S]*data\/banks\/2027_1000\.json/);
 
-    // 静态 DOM ID 与 data-action 委托闭环校验
+    const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+    for (const suite of ['quiz.test.js', 'store.test.js', 'sync.test.js', 'api.test.js', 'auth.test.js', 'client-sync.test.js', 'ui.test.js']) {
+      assert.ok(pkg.scripts.test.includes(suite), `package.json test 脚本缺少 ${suite}`);
+    }
+
+    // 静态 DOM ID 与全部 js/ui/*.js data-action 委托闭环校验
     const declaredIds = new Set([...html.matchAll(/\bid="([^"]+)"/g), ...html.matchAll(/\bid='([^']+)'/g)].map(m => m[1]));
     for (const dir of ['js', 'js/core', 'js/state', 'js/ui']) {
       for (const f of fs.readdirSync(path.resolve(dir)).filter(x => x.endsWith('.js'))) {
@@ -267,11 +276,110 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     }
     const viewsSrc = fs.readFileSync(path.resolve('js/ui/views.js'), 'utf8');
     const handledActions = new Set([...viewsSrc.matchAll(/case\s+['"]([^'"]+)['"]\s*:/g)].map(m => m[1]));
-    for (const src of [html, viewsSrc]) {
+    const uiSources = [html, ...uiFiles.map(f => fs.readFileSync(path.join(UI_DIR, f), 'utf8'))];
+    const changeActions = new Set(['filter-part', 'filter-chapter', 'backup-file-change']);
+    for (const src of uiSources) {
       for (const m of src.matchAll(/data-action=["']([^"'$]+)["']/g)) {
-        if (m[1] === 'filter-part' || m[1] === 'filter-chapter') continue;
+        if (changeActions.has(m[1])) continue;
         assert.ok(handledActions.has(m[1]), `存在未处理的 data-action="${m[1]}"`);
       }
+    }
+  });
+
+  await t.test('行为回归：submitExam 复盘映射 r.id、switchQuestionBank 非数组复位检查、mistakes 末题攻克联动', async () => {
+    const origDocument = globalThis.document;
+    const origQuestionsData = DB.questionsData;
+    const origQuestionsMap = DB.questionsMap;
+    const origCustomStorage = DB._customStorage;
+    const origCurrentBankId = DB.currentBankId;
+    const origCatalog = DB.catalog;
+    try {
+      const storeMap = new Map();
+      DB._customStorage = {
+        getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+        setItem: (k, v) => storeMap.set(k, String(v)),
+        removeItem: (k) => storeMap.delete(k)
+      };
+      const sampleBank = JSON.parse(fs.readFileSync(new URL('../data/questions.sample.json', import.meta.url), 'utf8'));
+      DB.questionsData = sampleBank;
+      DB.questionsMap = Object.fromEntries(sampleBank.questions.map(q => [q.id, q]));
+      DB.currentBankId = '2027_1000';
+      DB.catalog = { defaultBankId: '2027_1000', banks: [{ id: '2027_1000', title: '27' }, { id: '2028_1000', title: '28' }] };
+
+      globalThis.document = {
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+
+      // 1. submitExam 复盘 snapshot 必须保留答对题目的 is_correct = true (校验 r.id 索引)
+      const q1 = { ...sampleBank.questions[0] };
+      const q2 = { ...sampleBank.questions[1] };
+      const examApp = {
+        ...viewMethods,
+        state: {
+          currentPart: q1.part,
+          currentChapter: q1.chapter,
+          practiceMode: 'exam',
+          questions: [{ ...q1, answer: null }, { ...q2, answer: null }],
+          examDraftAnswers: {
+            [q1.id]: { selected: ['B'], time_spent: 4, is_flagged: false }
+          },
+          lastExamSnapshot: null
+        },
+        showConfirm: async () => true,
+        updateMistakeBadges() {},
+        closeDrawer() {},
+        openModal() {}
+      };
+      await examApp.submitExam();
+      assert.ok(examApp.state.lastExamSnapshot);
+      const snapQ1 = examApp.state.lastExamSnapshot.questions.find(q => q.id === q1.id);
+      const snapQ2 = examApp.state.lastExamSnapshot.questions.find(q => q.id === q2.id);
+      assert.equal(snapQ1.is_correct, true);
+      assert.equal(snapQ1.exam_user_ans_text, 'B');
+      assert.equal(snapQ2.is_correct, false);
+      assert.equal(snapQ2.exam_user_ans_text, '未作答');
+
+      // 2. switchQuestionBank 在 !isDirty 且 getPendingChapterReset 返回 null 时不崩溃
+      const origSwitchBank = DB.switchBank;
+      DB.switchBank = async () => false;
+      try {
+        const hubApp = {
+          ...viewMethods,
+          auth: { token: 'jwt', isDirty: false, isSyncing: false },
+          state: {},
+          renderBankSelector() {},
+          navigateTo() {},
+          showToast() {}
+        };
+        await hubApp.switchQuestionBank('2028_1000');
+      } finally {
+        DB.switchBank = origSwitchBank;
+      }
+
+      // 3. markMistakeMastered 攻克筛选章节最后一道错题后应同步清空 filterChapter/filterPart
+      DB.saveAnswer(q1.id, ['A'], 5, false, true); // 错题
+      const misApp = {
+        ...viewMethods,
+        state: {
+          filterPart: q1.part,
+          filterChapter: q1.chapter,
+          mistakesList: [],
+          overview: { subjects: [{ name: q1.part }] }
+        },
+        loadOverview() {}
+      };
+      misApp.markMistakeMastered(q1.id);
+      assert.equal(misApp.state.filterChapter, '');
+      assert.equal(misApp.state.filterPart, '');
+    } finally {
+      globalThis.document = origDocument;
+      DB.questionsData = origQuestionsData;
+      DB.questionsMap = origQuestionsMap;
+      DB._customStorage = origCustomStorage;
+      DB.currentBankId = origCurrentBankId;
+      DB.catalog = origCatalog;
     }
   });
 });

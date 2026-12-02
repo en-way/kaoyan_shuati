@@ -509,6 +509,7 @@ export function createCloudSyncMethods(getApp) {
 
         // 在确认弹窗后现取最新数据，避免确认期间切换或新写入导致过期载荷
         const compactData = DB.toCompact(bankId);
+        let sentHash = this.computeDataFingerprint(compactData);
         const shouldOverwrite = DB.hasPendingOverwrite(bankId);
         const chapterReset = shouldOverwrite ? null : DB.getPendingChapterReset(bankId);
         const expectedVersion = DB.getCloudVersion(bankId);
@@ -570,6 +571,7 @@ export function createCloudSyncMethods(getApp) {
               this._applyLocalChapterReset(bankId, chapterReset);
             }
             const mergedCompact = DB.toCompact(bankId);
+            sentHash = this.computeDataFingerprint(mergedCompact);
             res = await doPost(mergedCompact, data.version, false, chapterReset);
           }
           if (res.status === 401) {
@@ -588,6 +590,9 @@ export function createCloudSyncMethods(getApp) {
           throw new Error(parsed.error || (data && data.error) || '上传保存失败');
         }
 
+        const preMergeLocalHash = this.computeDataFingerprint(DB.toCompact(bankId));
+        const hasInFlightLocalEdits = preMergeLocalHash !== sentHash;
+
         if (data.answers && data.mistakes && !shouldOverwrite) {
           DB.mergeFromCompact(data, bankId);
           if (chapterReset) {
@@ -602,14 +607,26 @@ export function createCloudSyncMethods(getApp) {
 
         const syncTime = data.updatedAt || Date.now();
         this._lsSet(keys.LAST_SYNC_TIME, String(syncTime));
-        const updatedCompact = DB.toCompact(bankId);
-        this._lsSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(updatedCompact));
-        this._lsRemove(keys.IS_DIRTY);
-
-        if (bankId === DB.currentBankId) {
-          this.lastSyncTime = syncTime;
-          this.isDirty = false;
-          this.isNetworkWeak = false;
+        if (hasInFlightLocalEdits) {
+          const serverSyncedHash = (data.answers && data.mistakes)
+            ? this.computeDataFingerprint({ answers: data.answers, mistakes: data.mistakes })
+            : sentHash;
+          this._lsSet(keys.LAST_UPLOAD_HASH, serverSyncedHash);
+          this._lsSet(keys.IS_DIRTY, '1');
+          if (bankId === DB.currentBankId) {
+            this.lastSyncTime = syncTime;
+            this.isDirty = true;
+            this.isNetworkWeak = false;
+          }
+        } else {
+          const updatedCompact = DB.toCompact(bankId);
+          this._lsSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(updatedCompact));
+          this._lsRemove(keys.IS_DIRTY);
+          if (bankId === DB.currentBankId) {
+            this.lastSyncTime = syncTime;
+            this.isDirty = false;
+            this.isNetworkWeak = false;
+          }
         }
         this.retryStatusText = '';
         this.updateSyncUI();

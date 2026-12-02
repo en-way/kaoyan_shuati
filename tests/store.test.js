@@ -108,6 +108,18 @@ describe('js/state/store.js 多题库状态隔离与 v37 旧数据无损迁移',
     // 3. 非法 JSON 容错拦截
     const badRes = DB.importBackupPayload('not a json');
     assert.equal(badRes.success, false);
+
+    // 4. 完整格式导入应过滤原型污染键与非法条目
+    const pollutedRaw = '{"answers":{"__proto__":{"selected":["A"],"is_correct":true},"constructor":{"selected":["B"]},"Q_0001":{"selected":"b"},"Q_BAD":"invalid"},"mistakes":{"prototype":{"wrong_count":9},"Q_0002":{"wrong_count":2,"last_selected":["A"],"mastered":false}}}';
+    const cleanImport = DB.importBackupPayload(pollutedRaw, '2027_1000');
+    assert.equal(cleanImport.success, true);
+    assert.equal(cleanImport.answeredCount, 1);
+    assert.equal(cleanImport.mistakesCount, 1);
+    const savedClean = DB.getUserData('2027_1000');
+    assert.equal(Object.prototype.hasOwnProperty.call(savedClean.answers, '__proto__'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(savedClean.answers, 'constructor'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(savedClean.mistakes, 'prototype'), false);
+    assert.deepEqual(savedClean.answers.Q_0001.selected, ['B']);
   });
 
   it('submitExam 考场草稿隔离：仅对本次模考作答判分，不误计历史日常记录也不漏改未答历史题', () => {

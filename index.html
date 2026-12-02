@@ -20,12 +20,12 @@
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_13">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_13">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_13">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_13">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_13">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_14">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_14">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_14">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_14">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_14">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_14">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -74,6 +74,9 @@
       <div class="desktop-only header-tools">
         <button id="btnThemeToggle" type="button" class="icon-btn" data-action="toggle-theme" title="切换浅色护眼 / 柔和暗黑主题">
           <span id="themeToggleIcon">☀️</span> <span id="themeToggleText" class="desktop-only-inline">护眼</span>
+        </button>
+        <button id="btnOpenBackup" type="button" class="icon-btn" data-action="open-backup" title="导出或导入本机学习记录 JSON 备份">
+          📦 <span class="desktop-only-inline">备份</span>
         </button>
         <button type="button" class="icon-btn color-coral" data-action="reset-local-data" title="彻底清空本机所有刷题记录与错题本">
           🧹 清空
@@ -609,6 +612,13 @@
               <span class="sheet-btn-sub" id="pwaActionSub">一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题</span>
             </div>
           </button>
+          <button type="button" class="sheet-btn" data-action="open-backup" data-close-menu="more">
+            <span class="sheet-btn-icon">📦</span>
+            <div class="sheet-btn-info">
+              <span class="sheet-btn-title">本地备份与恢复 (JSON)</span>
+              <span class="sheet-btn-sub">无需登录也可导出或导入本机刷题记录</span>
+            </div>
+          </button>
           <button type="button" class="sheet-btn sheet-btn-danger" data-action="auth-reset-local" data-close-menu="more">
             <span class="sheet-btn-icon">🧹</span>
             <div class="sheet-btn-info">
@@ -923,6 +933,37 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_13"></script>
+  <!-- MODAL: LOCAL JSON BACKUP & RESTORE (本地 JSON 备份与恢复弹窗) -->
+  <div id="backupModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-card confirm-dialog-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span class="modal-icon">📦</span>
+          <h3 id="backupModalTitle">本地备份与恢复</h3>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭弹窗" data-action="close-modal-btn" data-modal-id="backupModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="backup-summary-card">
+          <div class="backup-bank-name" id="backupBankName">2027 肖秀荣考研政治 1000 题</div>
+          <div class="backup-bank-stats" id="backupBankStats">已作答 0 题 · 待攻克错题 0 题</div>
+        </div>
+        <p class="backup-hint-text">
+          支持将当前题库进度导出为 <code>.json</code> 文件本地留存，或导入备份文件恢复本机进度（已登录云端时，导入记录将按最新时间戳智能合并）。
+        </p>
+        <div class="backup-actions-stack">
+          <button type="button" class="btn-primary btn-block" data-action="export-backup">
+            📤 导出当前题库备份 (.json)
+          </button>
+          <button type="button" class="btn-secondary btn-block" data-action="import-backup-pick">
+            📥 选择 JSON 备份文件导入恢复
+          </button>
+          <input type="file" id="backupFileInput" accept=".json,application/json" data-action="backup-file-change" hidden>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=20271123_v38_14"></script>
 </body>
 </html>

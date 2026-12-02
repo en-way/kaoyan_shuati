@@ -244,4 +244,38 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
     const preserved = JSON.parse(mockStorage.getItem(keys.PROGRESS));
     assert.deepEqual(preserved.answers.Q_0001.selected, ['B']);
   });
+
+  it('uploadToCloud 在途期间若用户继续答题，完成后不得清除 IS_DIRTY 或写入含新题的 LAST_UPLOAD_HASH', async () => {
+    const keys = getBankStorageKeys('2027_1000');
+    DB.saveUserData({
+      answers: { Q_0001: { selected: ['B'], is_correct: true, updated_at: new Date(5000).toISOString() } },
+      mistakes: {}
+    }, '2027_1000');
+
+    globalThis.fetch = async (_url, opts) => {
+      const reqBody = JSON.parse(opts.body);
+      // 模拟上传请求在途期间用户在本地答了 Q_0002
+      DB.saveAnswer('Q_0002', ['A', 'B', 'D'], 12, false, true);
+      return new Response(JSON.stringify({
+        success: true,
+        version: 2,
+        answers: reqBody.answers,
+        mistakes: reqBody.mistakes,
+        updatedAt: Date.now()
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const auth = createAuthController(() => mockApp);
+    auth.token = 'jwt.valid.token';
+    auth.isDirty = true;
+    mockStorage.setItem(keys.IS_DIRTY, '1');
+
+    await auth.uploadToCloud(true, '2027_1000');
+
+    // 在途新增的 Q_0002 尚未上传，必须保持 dirty 状态以便下次补传
+    assert.equal(auth.isDirty, true);
+    assert.equal(mockStorage.getItem(keys.IS_DIRTY), '1');
+    const finalLocal = DB.getUserData('2027_1000');
+    assert.ok(finalLocal.answers.Q_0002);
+  });
 });

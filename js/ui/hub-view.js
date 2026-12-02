@@ -73,7 +73,14 @@ export const hubViewMethods = {
     if (!targetBankId || targetBankId === DB.currentBankId) return;
 
     // 切换前若当前已登录且当前题库有未同步进度，尽量先等待或触发上传；即便仍在同步中也由 dirty 标记保证后续多题库补传不丢失
-    if (this.auth && this.auth.token && (this.auth.isDirty || DB.getPendingChapterReset(DB.currentBankId).length > 0)) {
+    const hasPendingSync = Boolean(
+      this.auth && this.auth.token && (
+        this.auth.isDirty ||
+        DB.hasPendingOverwrite(DB.currentBankId) ||
+        DB.getPendingChapterReset(DB.currentBankId)
+      )
+    );
+    if (hasPendingSync) {
       try {
         if (!this.auth.isSyncing) {
           await this.auth.uploadToCloud(true);

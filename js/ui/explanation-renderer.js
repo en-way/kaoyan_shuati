@@ -146,7 +146,7 @@ export const explanationMethods = {
               banner.className = 'side-result-banner is-wrong';
               if (resIcon) resIcon.textContent = '✗';
               const selStr = (q.user_selected || []).join('') || '未作答';
-              if (resText) resText.textContent = `回答错误。你的选择: ${selStr}，标准答案: ${q.answer}`;
+              if (resText) resText.textContent = `回答错误。你的选择: ${selStr}，标准答案: ${q.answer || '—'}`;
             }
           } else {
             banner.style.display = 'none';
@@ -164,7 +164,7 @@ export const explanationMethods = {
 
   toggleExplanationFold() {
     const mode = this.state.practiceMode;
-    if (this.state.isEvaluated || mode === 'recite') {
+    if (this.state.isEvaluated || mode === 'recite' || mode === 'exam_review') {
       this.state.explanationVisible = !this.state.explanationVisible;
     } else {
       this.state.manualPeek = !this.state.manualPeek;

@@ -11,6 +11,8 @@ import {
   getBankStorageKeys
 } from '../config.js';
 import {
+  isSafeQid,
+  normalizeSelection,
   evaluateAnswer,
   toCompactPayload,
   mergeFromCompactPayload,
@@ -640,13 +642,43 @@ export const DB = {
       return { success: false, error: '备份文件缺少有效的 answers 字段' };
     }
 
-    // 检查第一项是否为紧凑数组
+    // 检查第一项是否为紧凑数组，并对完整格式逐键进行原型污染防护与字段归一化
     const firstVal = Object.values(answers)[0];
     let finalUserData;
     if (Array.isArray(firstVal)) {
       finalUserData = snapshotFromCompactPayload({ answers, mistakes });
     } else {
-      finalUserData = { answers, mistakes };
+      const fallbackIso = new Date().toISOString();
+      const cleanAnswers = {};
+      for (const [qid, rec] of Object.entries(answers)) {
+        if (!isSafeQid(qid) || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+        const selStr = normalizeSelection(rec.selected !== undefined ? rec.selected : rec.choice);
+        const parsedAt = rec.updated_at ? Date.parse(rec.updated_at) : NaN;
+        cleanAnswers[qid] = {
+          selected: selStr ? selStr.split('') : [],
+          time_spent: Number.isFinite(rec.time_spent) && rec.time_spent >= 0 ? rec.time_spent : 0,
+          is_flagged: Boolean(rec.is_flagged || rec.flagged),
+          is_correct: rec.is_correct === true ? true : (rec.is_correct === false ? false : null),
+          updated_at: Number.isFinite(parsedAt) ? new Date(parsedAt).toISOString() : fallbackIso
+        };
+      }
+      const cleanMistakes = {};
+      for (const [qid, rec] of Object.entries(mistakes)) {
+        if (!isSafeQid(qid) || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+        const lastStr = normalizeSelection(rec.last_selected !== undefined ? rec.last_selected : rec.lastChoice);
+        const stdStr = normalizeSelection(rec.standard_answer);
+        const parsedAt = rec.last_wrong_time ? Date.parse(rec.last_wrong_time) : NaN;
+        const normalizedMis = {
+          question_id: qid,
+          wrong_count: Number.isFinite(rec.wrong_count) && rec.wrong_count > 0 ? Math.floor(rec.wrong_count) : 1,
+          last_selected: lastStr ? lastStr.split('') : [],
+          mastered: Boolean(rec.mastered),
+          last_wrong_time: Number.isFinite(parsedAt) ? new Date(parsedAt).toISOString() : fallbackIso
+        };
+        if (stdStr) normalizedMis.standard_answer = stdStr;
+        cleanMistakes[qid] = normalizedMis;
+      }
+      finalUserData = { answers: cleanAnswers, mistakes: cleanMistakes };
     }
 
     this._storageWriteBlocked = false;
