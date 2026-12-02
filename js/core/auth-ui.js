@@ -201,7 +201,10 @@ export function createAuthUiMethods(getApp) {
       tabs.forEach(t => {
         const btn = document.getElementById(`authTab${t.charAt(0).toUpperCase() + t.slice(1)}`);
         const form = document.getElementById(`form${t.charAt(0).toUpperCase() + t.slice(1)}`);
-        if (btn) btn.classList.toggle('active', t === tab);
+        if (btn) {
+          btn.classList.toggle('active', t === tab);
+          btn.setAttribute('aria-selected', String(t === tab));
+        }
         if (form) form.style.display = t === tab ? 'block' : 'none';
       });
 

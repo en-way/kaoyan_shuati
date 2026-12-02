@@ -20,12 +20,12 @@
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_12">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_12">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_12">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_12">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_12">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_12">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_13">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_13">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -789,9 +789,9 @@
       </div>
 
       <div class="auth-tabs" role="tablist" aria-label="账号操作选项卡">
-        <button id="authTabLogin" type="button" role="tab" class="auth-tab-btn active" data-action="auth-tab" data-tab="login">用户登录</button>
-        <button id="authTabRegister" type="button" role="tab" class="auth-tab-btn" data-action="auth-tab" data-tab="register">新用户注册</button>
-        <button id="authTabReset" type="button" role="tab" class="auth-tab-btn" data-action="auth-tab" data-tab="reset">重置密码</button>
+        <button id="authTabLogin" type="button" role="tab" aria-selected="true" class="auth-tab-btn active" data-action="auth-tab" data-tab="login">用户登录</button>
+        <button id="authTabRegister" type="button" role="tab" aria-selected="false" class="auth-tab-btn" data-action="auth-tab" data-tab="register">新用户注册</button>
+        <button id="authTabReset" type="button" role="tab" aria-selected="false" class="auth-tab-btn" data-action="auth-tab" data-tab="reset">重置密码</button>
       </div>
 
       <div class="modal-body auth-body">
@@ -923,6 +923,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_12"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_13"></script>
 </body>
 </html>

@@ -242,5 +242,36 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const modalsSrc = fs.readFileSync(path.resolve('js/ui/modals.js'), 'utf8');
     assert.match(modalsSrc, /syncPwaStandaloneUI\s*\(/);
     assert.match(modalsSrc, /_animateCloseElement\s*\(/);
+    assert.match(modalsSrc, /e\.target\s*!==\s*animTarget/);
+    assert.match(swContent, /event\.waitUntil\(networkFetch\)/);
+    assert.match(respCss, /\.practice-toolbar\s+\.btn-mode-pill[\s\S]*?white-space:\s*nowrap/);
+    const authUiSrc = fs.readFileSync(path.resolve('js/core/auth-ui.js'), 'utf8');
+    assert.match(authUiSrc, /setAttribute\(\s*['"]aria-selected['"]/);
+
+    // 静态 DOM ID 与 data-action 委托闭环校验
+    const declaredIds = new Set([...html.matchAll(/\bid="([^"]+)"/g), ...html.matchAll(/\bid='([^']+)'/g)].map(m => m[1]));
+    for (const dir of ['js', 'js/core', 'js/state', 'js/ui']) {
+      for (const f of fs.readdirSync(path.resolve(dir)).filter(x => x.endsWith('.js'))) {
+        const s = fs.readFileSync(path.resolve(dir, f), 'utf8');
+        for (const m of s.matchAll(/\bid=["']([^"'$]+)["']/g)) declaredIds.add(m[1]);
+      }
+    }
+    const allowedDynamicIds = new Set(['btnSyncCloud', 'appToastContainer']);
+    for (const dir of ['js', 'js/core', 'js/state', 'js/ui']) {
+      for (const f of fs.readdirSync(path.resolve(dir)).filter(x => x.endsWith('.js'))) {
+        const s = fs.readFileSync(path.resolve(dir, f), 'utf8');
+        for (const m of s.matchAll(/getElementById\(\s*["']([^"']+)["']\s*\)/g)) {
+          assert.ok(declaredIds.has(m[1]) || allowedDynamicIds.has(m[1]), `${dir}/${f} 引用了不存在的 DOM ID #${m[1]}`);
+        }
+      }
+    }
+    const viewsSrc = fs.readFileSync(path.resolve('js/ui/views.js'), 'utf8');
+    const handledActions = new Set([...viewsSrc.matchAll(/case\s+['"]([^'"]+)['"]\s*:/g)].map(m => m[1]));
+    for (const src of [html, viewsSrc]) {
+      for (const m of src.matchAll(/data-action=["']([^"'$]+)["']/g)) {
+        if (m[1] === 'filter-part' || m[1] === 'filter-chapter') continue;
+        assert.ok(handledActions.has(m[1]), `存在未处理的 data-action="${m[1]}"`);
+      }
+    }
   });
 });

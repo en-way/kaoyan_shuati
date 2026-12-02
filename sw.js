@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20271123_${VERSION}_12`;
+const ASSET_VER = `20271123_${VERSION}_13`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -123,7 +123,10 @@ self.addEventListener('fetch', (event) => {
           })
           .catch(() => null);
 
-        if (cached) return cached;
+        if (cached) {
+          event.waitUntil(networkFetch);
+          return cached;
+        }
         const netRes = await networkFetch;
         if (netRes) return netRes;
 

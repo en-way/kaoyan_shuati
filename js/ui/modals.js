@@ -57,6 +57,9 @@ export const modalMethods = {
 
   _animateCloseElement(el, onComplete = null) {
     if (!el) return;
+    if (typeof el._closeAnimCleanup === 'function') {
+      el._closeAnimCleanup();
+    }
     if (el._closeTimer) {
       clearTimeout(el._closeTimer);
       el._closeTimer = null;
@@ -77,28 +80,39 @@ export const modalMethods = {
     this.updateBodyScrollLock();
     this._restoreFocusAfterDialog();
 
+    const animTarget = (typeof el.querySelector === 'function' && el.querySelector('.modal-bottom-sheet, .drawer-panel, .modal-card')) || el;
     let finished = false;
-    const finalize = () => {
-      if (finished) return;
-      finished = true;
+    const cleanup = () => {
+      if (typeof el._closeAnimCleanup === 'function') {
+        const fn = el._closeAnimCleanup;
+        el._closeAnimCleanup = null;
+        fn();
+      }
       if (el._closeTimer) {
         clearTimeout(el._closeTimer);
         el._closeTimer = null;
       }
+    };
+    const finalize = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
       el.classList.remove('is-open', 'is-closing');
       this.updateBodyScrollLock();
       if (typeof onComplete === 'function') onComplete();
     };
 
-    const animTarget = (typeof el.querySelector === 'function' && el.querySelector('.modal-bottom-sheet, .drawer-panel, .modal-card')) || el;
     if (typeof animTarget.addEventListener === 'function') {
-      const handler = () => {
-        if (typeof animTarget.removeEventListener === 'function') {
-          animTarget.removeEventListener('animationend', handler);
-        }
+      const handler = (e) => {
+        if (e && e.target !== animTarget) return;
         finalize();
       };
       animTarget.addEventListener('animationend', handler);
+      el._closeAnimCleanup = () => {
+        if (typeof animTarget.removeEventListener === 'function') {
+          animTarget.removeEventListener('animationend', handler);
+        }
+      };
     }
     el._closeTimer = setTimeout(finalize, 210);
   },
@@ -107,6 +121,10 @@ export const modalMethods = {
   openModal(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (typeof el._closeAnimCleanup === 'function') {
+      el._closeAnimCleanup();
+      el._closeAnimCleanup = null;
+    }
     if (el._closeTimer) {
       clearTimeout(el._closeTimer);
       el._closeTimer = null;
