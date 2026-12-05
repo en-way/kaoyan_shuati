@@ -133,6 +133,7 @@ export const practiceViewMethods = {
       const totalLen = Array.isArray(this.state.questions) ? this.state.questions.length : 0;
       const pct = (q && totalLen > 0) ? Math.round(((this.state.currentIndex + 1) / totalLen) * 100) : 0;
       progBar.style.width = `${pct}%`;
+      progBar.classList.toggle('progress-shimmer', pct > 0 && pct < 100);
     }
     if (!q) {
       if (card) {
@@ -373,13 +374,41 @@ export const practiceViewMethods = {
   animateCard(direction = 'left') {
     const card = document.getElementById('questionCard');
     if (!card) return;
+    if (card._slideRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(card._slideRafId);
+      card._slideRafId = null;
+    }
+    if (typeof card._slideEndCleanup === 'function') {
+      card._slideEndCleanup();
+      card._slideEndCleanup = null;
+    }
     card.classList.remove('anim-slide-left', 'anim-slide-right');
     const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (motionOff || reducedMotion) return;
-    void card.offsetWidth;
-    card.classList.add(direction === 'left' ? 'anim-slide-left' : 'anim-slide-right');
+
+    const animClass = direction === 'left' ? 'anim-slide-left' : 'anim-slide-right';
+    const triggerSlide = () => {
+      card._slideRafId = null;
+      card.classList.add(animClass);
+      if (typeof card.addEventListener === 'function') {
+        const onEnd = (e) => {
+          if (e && e.target !== card) return;
+          card.classList.remove('anim-slide-left', 'anim-slide-right');
+          card.removeEventListener('animationend', onEnd);
+          card._slideEndCleanup = null;
+        };
+        card.addEventListener('animationend', onEnd);
+        card._slideEndCleanup = () => card.removeEventListener('animationend', onEnd);
+      }
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      card._slideRafId = requestAnimationFrame(triggerSlide);
+    } else {
+      triggerSlide();
+    }
   },
 
   _persistCurrentQuestionElapsed() {

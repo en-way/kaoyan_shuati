@@ -113,8 +113,12 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   white-space: nowrap;
+}
+
+.bank-pill-btn:active {
+  transform: scale(0.97);
 }
 
 .bank-pill-btn:hover {
@@ -221,7 +225,7 @@
   border-radius: var(--radius-md);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -377,7 +381,7 @@
   padding: 9px 12px;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) ease, filter var(--dur-fast) ease;
+  transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -387,7 +391,7 @@
 
 .btn-card-primary:hover {
   box-shadow: var(--shadow-brand);
-  filter: brightness(1.06);
+  opacity: 0.94;
 }
 .btn-card-primary:active {
   transform: scale(0.97);
@@ -402,7 +406,7 @@
   padding: 9px 10px;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   text-align: center;
 }
 
@@ -424,10 +428,10 @@
   padding: 3px 9px;
   border-radius: var(--radius-full);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform var(--dur-fast) ease, opacity var(--dur-fast) ease;
 }
 .btn-mistake-pill:hover {
-  filter: brightness(1.08);
+  opacity: 0.88;
 }
 .btn-mistake-pill:active {
   transform: scale(0.97);

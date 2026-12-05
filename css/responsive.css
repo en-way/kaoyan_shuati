@@ -262,7 +262,7 @@
     flex: 1.2;
   }
 
-  /* Mobile Bottom Navigation Bar */
+  /* Mobile Bottom Navigation Bar: 实色高对比不透明底，消除滑动高斯模糊掉帧 */
   .mobile-bottom-nav {
     position: fixed;
     bottom: 0;
@@ -270,9 +270,7 @@
     right: 0;
     height: calc(54px + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--bg-header);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: var(--bg-header-solid);
     border-top: 1px solid var(--border-color);
     display: flex;
     align-items: center;
@@ -295,7 +293,7 @@
     cursor: pointer;
     position: relative;
     padding: 4px 0;
-    transition: all 0.15s;
+    transition: transform var(--dur-fast) ease, color var(--dur-fast) ease;
   }
 
   .m-nav-icon {
@@ -358,11 +356,11 @@
     align-self: flex-end;
     margin: 0 !important;
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-    animation: slide-up-sheet 320ms var(--ease-spring) both;
+    animation: slide-up-sheet 240ms var(--ease-spring) both;
   }
 
   .modal-backdrop.is-closing .modal-bottom-sheet {
-    animation: slideDown 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+    animation: slide-down-sheet 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 
   /* 多选确认提交条在小屏下垂直自适应 */
@@ -886,7 +884,7 @@
     padding: 20px;
     box-shadow: var(--shadow-card);
     overflow: hidden;
-    transition: all 0.2s ease;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
   }
 
   /* 状态 1: 待作答占位引导卡 */
@@ -1111,7 +1109,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    transition: all 0.15s ease;
+    transition: transform var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
   }
   .btn-icon-sub:hover {
     color: var(--accent-cyan);

@@ -191,11 +191,16 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
     for (const kf of [
       'staggerIn', 'q-slide-next', 'q-slide-prev', 'tab-fade-in', 'nudge-correct',
-      'shake', 'modal-in', 'slide-up-sheet', 'row-exiting', 'themeReveal',
-      'viewFadeSlideIn', 'cardRevealUp', 'cardExitOut', 'panelFadeIn', 'popoverIn'
+      'shake', 'modal-in', 'modal-out', 'slide-up-sheet', 'slide-down-sheet',
+      'row-exiting', 'themeReveal', 'viewFadeSlideIn', 'cardRevealUp', 'cardExitOut',
+      'panelFadeIn', 'popoverIn'
     ]) {
       assert.match(tokensCss, new RegExp(`@keyframes\\s+${kf}`), `css/tokens.css 缺失关键帧 ${kf}`);
     }
+    assert.match(tokensCss, /\.anim-slide-left[\s\S]*backwards/);
+    assert.match(tokensCss, /@keyframes\s+nudge-correct\s*\{[\s\S]*?\}\s*@keyframes/);
+    assert.equal(/@keyframes\s+nudge-correct\s*\{[^}]*box-shadow/.test(tokensCss), false, 'nudge-correct 不应动画 box-shadow');
+    assert.match(tokensCss, /animation:\s*themeReveal\s+320ms/);
   });
 
   await t.test('CI 工作流、云同步安全、移动端防遮挡/退场动画、Standalone PWA 与状态机防回归校验', () => {
@@ -222,24 +227,32 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
     assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
+    assert.match(baseCss, /body::before\s*\{[\s\S]*contain:\s*strict/);
     assert.match(baseCss, /\.card-vivid-hover/);
     assert.match(baseCss, /\.btn-sheen/);
     assert.match(baseCss, /\.progress-shimmer/);
-    assert.match(baseCss, /\.stagger-item/);
+    assert.match(baseCss, /\.stagger-item\s*\{[\s\S]*260ms[\s\S]*backwards/);
     assert.match(baseCss, /@media\s*\(hover:\s*none\)/);
     assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*top:\s*calc\(70px\s*\+\s*env\(safe-area-inset-top/);
     assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn/);
+
+    for (const cssFile of fs.readdirSync(path.resolve('css')).filter(f => f.endsWith('.css'))) {
+      const cssBody = fs.readFileSync(path.resolve('css', cssFile), 'utf8');
+      assert.equal(/transition:\s*all\b/i.test(cssBody), false, `${cssFile} 严禁使用 transition: all`);
+    }
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
     assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[\s\S]*position:\s*static/);
-    assert.match(respCss, /@keyframes\s+slideDown/);
+    assert.match(respCss, /slide-down-sheet\s+160ms/);
     assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
 
     const modalsCss = fs.readFileSync(path.resolve('css/modals.css'), 'utf8');
     assert.match(modalsCss, /#confirmDialogModal\s*\{[\s\S]*z-index:\s*1100/);
     assert.match(modalsCss, /\.modal-backdrop\.is-closing/);
+    assert.match(modalsCss, /animation:\s*modal-out\s+160ms/);
+    assert.equal(/\.modal-backdrop\s*\{[^}]*backdrop-filter/i.test(modalsCss), false, '遮罩不应使用高开销 backdrop-filter');
     assert.match(modalsCss, /@keyframes\s+slideOutRight/);
     assert.match(modalsCss, /\.btn-block:not\(\.btn-secondary\):not\(\.btn-danger\)/);
     assert.match(modalsCss, /\.mistake-card-item\.is-removing/);
@@ -260,6 +273,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const pvSrc = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
     assert.match(pvSrc, /DB\.questionsMap\s*&&\s*DB\.questionsMap\[qItem\.id\]/, 'exam_review 快照必须从原始题库回填答案与解析');
     assert.match(pvSrc, /practiceProgressBar/);
+    assert.equal(/offsetWidth/.test(pvSrc), false, 'animateCard 不应触发同步 offsetWidth 回流');
     assert.match(html, /id="practiceProgressBar"/);
 
     const modalsSrc = fs.readFileSync(path.resolve('js/ui/modals.js'), 'utf8');
@@ -297,6 +311,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       }
     }
     const viewsSrc = fs.readFileSync(path.resolve('js/ui/views.js'), 'utf8');
+    assert.equal(/spawnButtonRipple|getBoundingClientRect/.test(viewsSrc), false, 'views.js 不应执行 JS 点击波纹或强制布局读取');
     const handledActions = new Set([...viewsSrc.matchAll(/case\s+['"]([^'"]+)['"]\s*:/g)].map(m => m[1]));
     const uiSources = [html, ...uiFiles.map(f => fs.readFileSync(path.join(UI_DIR, f), 'utf8'))];
     const changeActions = new Set(['filter-part', 'filter-chapter', 'backup-file-change']);

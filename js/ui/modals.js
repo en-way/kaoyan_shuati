@@ -115,7 +115,7 @@ export const modalMethods = {
         }
       };
     }
-    el._closeTimer = setTimeout(finalize, 230);
+    el._closeTimer = setTimeout(finalize, 180);
   },
 
   // ================== 统一弹窗/抽屉控制器 (.is-open + 滚动锁管理) ==================
@@ -322,16 +322,17 @@ export const modalMethods = {
       });
     };
 
-    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
+    const motionMode = typeof document !== 'undefined' ? (document.documentElement?.dataset?.motion || 'full') : 'off';
+    const isDesktopWide = typeof window !== 'undefined' && window.innerWidth > 768;
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const canViewTransition = !silent
       && prevTheme !== target
-      && !motionOff
+      && isDesktopWide
+      && motionMode === 'full'
       && !reducedMotion
       && typeof document !== 'undefined'
-      && typeof document.startViewTransition === 'function'
-      && typeof window !== 'undefined';
+      && typeof document.startViewTransition === 'function';
 
     if (canViewTransition) {
       const vw = window.innerWidth || 0;

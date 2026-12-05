@@ -9,40 +9,6 @@ import { practiceViewMethods } from './practice-view.js';
 import { practiceControlMethods } from './practice-controls.js';
 import { mistakesViewMethods } from './mistakes-view.js';
 
-const RIPPLE_TARGET_SELECTOR = '.btn-sheen, .btn-primary, .btn-card-primary, .btn-submit-multi, .btn-next, .btn-exam-finish, .btn-auth-login, .nav-btn, .subject-tab';
-
-function spawnButtonRipple(el, event) {
-  if (!el || el.disabled || typeof document === 'undefined' || typeof el.getBoundingClientRect !== 'function') return;
-  if (document.documentElement?.dataset?.motion === 'off') return;
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  const rect = el.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-
-  if (!el.classList.contains('enway-ripple')) {
-    el.classList.add('enway-ripple');
-  }
-
-  const size = Math.max(rect.width, rect.height) * 1.15;
-  const cx = (event && typeof event.clientX === 'number' && event.clientX > 0) ? (event.clientX - rect.left) : (rect.width / 2);
-  const cy = (event && typeof event.clientY === 'number' && event.clientY > 0) ? (event.clientY - rect.top) : (rect.height / 2);
-
-  const wave = document.createElement('span');
-  wave.className = 'enway-ripple-wave';
-  wave.style.width = `${size}px`;
-  wave.style.height = `${size}px`;
-  wave.style.left = `${cx - size / 2}px`;
-  wave.style.top = `${cy - size / 2}px`;
-  el.appendChild(wave);
-
-  const cleanup = () => {
-    if (wave.parentNode) wave.parentNode.removeChild(wave);
-  };
-  wave.addEventListener('animationend', cleanup, { once: true });
-  setTimeout(cleanup, 540);
-}
-
 export const viewMethods = {
   ...hubViewMethods,
   ...practiceViewMethods,
@@ -80,11 +46,6 @@ export const viewMethods = {
 
       const actionEl = typeof target.closest === 'function' ? target.closest('[data-action]') : null;
       if (!actionEl) return;
-
-      const rippleTarget = typeof target.closest === 'function' ? target.closest(RIPPLE_TARGET_SELECTOR) : null;
-      if (rippleTarget) {
-        spawnButtonRipple(rippleTarget, e);
-      }
 
       const action = actionEl.getAttribute('data-action');
       switch (action) {

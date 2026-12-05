@@ -268,7 +268,7 @@ export const hubViewMethods = {
           </div>
 
           <div class="progress-bar-bg">
-            <div class="progress-bar-fill progress-shimmer" style="width: ${percent}%;"></div>
+            <div class="progress-bar-fill" style="width: ${percent}%;"></div>
           </div>
 
           <div class="chapter-actions-row">

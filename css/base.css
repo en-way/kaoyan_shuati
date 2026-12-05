@@ -35,7 +35,7 @@ body {
   transition: background-color var(--dur-base) var(--ease-spring), color var(--dur-base) var(--ease-spring);
 }
 
-/* 柔和学术背景氛围网格（不遮挡正文卡片阅读对比度） */
+/* 柔和学术背景氛围网格（严格隔离到独立静态图层，不触发主内容重绘） */
 body::before {
   content: "";
   position: fixed;
@@ -44,6 +44,8 @@ body::before {
   pointer-events: none;
   background-image: var(--grad-mesh);
   background-repeat: no-repeat;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 button,
@@ -84,7 +86,6 @@ body.modal-open {
   position: relative;
   transition:
     transform var(--dur-base) var(--ease-spring),
-    box-shadow var(--dur-base) var(--ease-spring),
     border-color var(--dur-fast) ease;
 }
 
@@ -155,30 +156,10 @@ body.modal-open {
   pointer-events: none;
 }
 
-/* 错峰入场项 (支持 --i 索引，上限 12 项 * 45ms) */
+/* 错峰入场项 (backwards 释放完动画后归还 transform，步长 22ms 上限 6 项) */
 .stagger-item {
-  animation: staggerIn var(--dur-enter) var(--ease-spring) both;
-  animation-delay: calc(min(var(--i, 0), 12) * 45ms);
-}
-
-/* 极轻按钮点击水波纹 (.enway-ripple) */
-.enway-ripple {
-  position: relative;
-  overflow: hidden;
-}
-
-.enway-ripple-wave {
-  position: absolute;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.30);
-  pointer-events: none;
-  transform: scale(0);
-  animation: enwayRipple 480ms var(--ease-spring) forwards;
-}
-
-html[data-theme="light"] .nav-btn:not(.active) .enway-ripple-wave,
-html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
-  background: rgba(5, 122, 85, 0.16);
+  animation: staggerIn 260ms var(--ease-spring) backwards;
+  animation-delay: calc(min(var(--i, 0), 6) * 22ms);
 }
 
 /* 120Hz 触屏端优化：关闭无悬停态设备上的高开销 hover 光环/扫光与位移 */
@@ -344,7 +325,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   gap: 6px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
 .nav-btn:hover { color: var(--fg); }
@@ -389,7 +370,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-  transition: all var(--dur-fast) var(--ease-spring);
+  transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .icon-btn:hover {
   border-color: var(--accent-cyan-border);
@@ -438,7 +419,11 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
-  transition: all var(--dur-fast) var(--ease-spring);
+  transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.btn-auth-login:active {
+  transform: scale(0.97);
 }
 
 .btn-auth-login:hover {
@@ -466,7 +451,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all var(--dur-fast) ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .btn-sync-pill:hover {
@@ -528,7 +513,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  transition: all var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .user-badge:hover {
@@ -605,7 +590,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
   max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -642,7 +627,7 @@ html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
   cursor: pointer;
   display: flex;
   align-items: center;
-  transition: all var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .user-menu-item:hover {

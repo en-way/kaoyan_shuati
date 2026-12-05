@@ -312,7 +312,7 @@ body[data-font-size="xl"] {
 
 @keyframes nudge-correct {
   0% { transform: scale(1); }
-  45% { transform: scale(1.025); box-shadow: 0 0 0 4px var(--success-soft); }
+  45% { transform: scale(1.025); }
   75% { transform: scale(0.995); }
   100% { transform: scale(1); }
 }
@@ -328,7 +328,7 @@ body[data-font-size="xl"] {
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.95);
+    transform: translate3d(0, 10px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -336,14 +336,36 @@ body[data-font-size="xl"] {
   }
 }
 
+@keyframes modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+}
+
 @keyframes slide-up-sheet {
   from {
-    opacity: 0.4;
-    transform: translate3d(0, 28px, 0);
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slide-down-sheet {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
   }
 }
 
@@ -361,17 +383,6 @@ body[data-font-size="xl"] {
 @keyframes progressShimmer {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(220%); }
-}
-
-@keyframes enwayRipple {
-  0% {
-    opacity: 0.42;
-    transform: scale(0);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.4);
-  }
 }
 
 @keyframes themeReveal {
@@ -395,16 +406,16 @@ body[data-font-size="xl"] {
 }
 
 .anim-slide-left {
-  animation: q-slide-next var(--dur-base) var(--ease-spring) both;
+  animation: q-slide-next var(--dur-base) var(--ease-spring) backwards;
 }
 
 .anim-slide-right {
-  animation: q-slide-prev var(--dur-base) var(--ease-spring) both;
+  animation: q-slide-prev var(--dur-base) var(--ease-spring) backwards;
 }
 
 @keyframes correctPulse {
   0% { transform: scale(1); }
-  45% { transform: scale(1.025); box-shadow: 0 0 0 4px var(--success-soft); }
+  45% { transform: scale(1.025); }
   75% { transform: scale(0.995); }
   100% { transform: scale(1); }
 }
@@ -491,7 +502,7 @@ html.theme-switching *::after {
 
 ::view-transition-new(root) {
   z-index: 2;
-  animation: themeReveal 480ms var(--ease-spring) both;
+  animation: themeReveal 320ms var(--ease-spring) both;
 }
 
 html[data-motion="off"]::view-transition-new(root) {
@@ -522,6 +533,21 @@ html[data-motion="off"] .drawer-backdrop.is-open {
 html[data-motion="lite"] .app-header,
 html[data-motion="off"] .app-header {
   background: var(--bg-header-solid);
+}
+
+/* 触控端 / 移动端小屏默认关闭 header 与底栏高斯模糊，改用实色底确保滑动满帧 */
+@media (hover: none), (max-width: 768px) {
+  .app-header,
+  .mobile-bottom-nav,
+  .app-toast {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .app-header,
+  .mobile-bottom-nav {
+    background: var(--bg-header-solid);
+  }
 }
 
 html[data-motion="off"] *,
