@@ -164,8 +164,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(manifest.id, '/');
     assert.equal(manifest.start_url, '/');
     assert.equal(manifest.scope, '/');
-    assert.equal(manifest.background_color, '#090d16');
-    assert.equal(manifest.theme_color, '#090d16');
+    assert.equal(manifest.background_color, '#0A1413');
+    assert.equal(manifest.theme_color, '#0A1413');
     assert.equal(manifest.orientation, 'any');
   });
 
@@ -177,13 +177,23 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(inlineCode, /try\s*\{[\s\S]*\}\s*catch\s*\(/);
     assert.match(inlineCode, /kaoyan_theme_2027/);
     assert.match(inlineCode, /data-theme['"],\s*['"]light['"]/);
-    assert.match(inlineCode, /#f3f1eb/i);
+    assert.match(inlineCode, /#FBF9F4/i);
+    assert.match(inlineCode, /dataset\.motion/);
     assert.match(inlineCode, /apple-mobile-web-app-status-bar-style/);
 
     const tokensCss = fs.readFileSync(path.resolve('css/tokens.css'), 'utf8');
-    assert.match(tokensCss, /html\[data-theme="light"\]\s+body/);
+    assert.match(tokensCss, /html\[data-theme="light"\][\s\S]*?#FBF9F4/i);
+    assert.match(tokensCss, /--grad-brand:/);
+    assert.match(tokensCss, /--grad-mesh:/);
+    assert.match(tokensCss, /--shadow-brand:/);
+    assert.match(tokensCss, /html\[data-motion="lite"\]/);
+    assert.match(tokensCss, /html\[data-motion="off"\]/);
     assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
-    for (const kf of ['viewFadeSlideIn', 'cardRevealUp', 'cardExitOut', 'panelFadeIn', 'popoverIn']) {
+    for (const kf of [
+      'staggerIn', 'q-slide-next', 'q-slide-prev', 'tab-fade-in', 'nudge-correct',
+      'shake', 'modal-in', 'slide-up-sheet', 'row-exiting', 'themeReveal',
+      'viewFadeSlideIn', 'cardRevealUp', 'cardExitOut', 'panelFadeIn', 'popoverIn'
+    ]) {
       assert.match(tokensCss, new RegExp(`@keyframes\\s+${kf}`), `css/tokens.css 缺失关键帧 ${kf}`);
     }
   });
@@ -212,6 +222,11 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
     assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
+    assert.match(baseCss, /\.card-vivid-hover/);
+    assert.match(baseCss, /\.btn-sheen/);
+    assert.match(baseCss, /\.progress-shimmer/);
+    assert.match(baseCss, /\.stagger-item/);
+    assert.match(baseCss, /@media\s*\(hover:\s*none\)/);
     assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*top:\s*calc\(70px\s*\+\s*env\(safe-area-inset-top/);
     assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn/);
 
@@ -244,6 +259,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const pvSrc = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
     assert.match(pvSrc, /DB\.questionsMap\s*&&\s*DB\.questionsMap\[qItem\.id\]/, 'exam_review 快照必须从原始题库回填答案与解析');
+    assert.match(pvSrc, /practiceProgressBar/);
+    assert.match(html, /id="practiceProgressBar"/);
 
     const modalsSrc = fs.readFileSync(path.resolve('js/ui/modals.js'), 'utf8');
     assert.match(modalsSrc, /syncPwaStandaloneUI\s*\(/);

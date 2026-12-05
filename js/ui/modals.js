@@ -64,9 +64,10 @@ export const modalMethods = {
       clearTimeout(el._closeTimer);
       el._closeTimer = null;
     }
+    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const canAnimate = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function' && !reducedMotion;
+    const canAnimate = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function' && !reducedMotion && !motionOff;
 
     if (!el.classList.contains('is-open') || !canAnimate) {
       el.classList.remove('is-open', 'is-closing');
@@ -114,7 +115,7 @@ export const modalMethods = {
         }
       };
     }
-    el._closeTimer = setTimeout(finalize, 210);
+    el._closeTimer = setTimeout(finalize, 230);
   },
 
   // ================== 统一弹窗/抽屉控制器 (.is-open + 滚动锁管理) ==================
@@ -277,8 +278,9 @@ export const modalMethods = {
     this.setTheme(saved, true);
   },
 
-  setTheme(theme, silent = false) {
+  setTheme(theme, silent = false, originEvent = null) {
     const target = theme === 'light' ? 'light' : 'dark';
+    const prevTheme = this.state.theme;
     this.state.theme = target;
     try {
       if (typeof localStorage !== 'undefined') {
@@ -286,7 +288,8 @@ export const modalMethods = {
       }
     } catch (_) {}
 
-    if (typeof document !== 'undefined') {
+    const applyThemeDom = () => {
+      if (typeof document === 'undefined') return;
       document.documentElement.setAttribute('data-theme', target);
       if (document.body) {
         document.body.setAttribute('data-theme', target);
@@ -296,7 +299,7 @@ export const modalMethods = {
 
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', target === 'light' ? '#f3f1eb' : '#090d16');
+        metaTheme.setAttribute('content', target === 'light' ? '#FBF9F4' : '#0A1413');
       }
       const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (metaAppleStatus) {
@@ -317,6 +320,58 @@ export const modalMethods = {
         const opt = btn.getAttribute('data-theme-opt');
         btn.classList.toggle('active', opt === target);
       });
+    };
+
+    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canViewTransition = !silent
+      && prevTheme !== target
+      && !motionOff
+      && !reducedMotion
+      && typeof document !== 'undefined'
+      && typeof document.startViewTransition === 'function'
+      && typeof window !== 'undefined';
+
+    if (canViewTransition) {
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      let x = vw / 2;
+      let y = vh / 2;
+      if (originEvent && typeof originEvent.clientX === 'number' && originEvent.clientX > 0) {
+        x = originEvent.clientX;
+        y = originEvent.clientY;
+      } else {
+        const toggleBtn = document.getElementById('btnThemeToggle');
+        if (toggleBtn && typeof toggleBtn.getBoundingClientRect === 'function') {
+          const rect = toggleBtn.getBoundingClientRect();
+          if (rect.width > 0) {
+            x = rect.left + rect.width / 2;
+            y = rect.top + rect.height / 2;
+          }
+        }
+      }
+      const maxRadius = Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)));
+      const rootEl = document.documentElement;
+      rootEl.style.setProperty('--theme-x', `${Math.round(x)}px`);
+      rootEl.style.setProperty('--theme-y', `${Math.round(y)}px`);
+      rootEl.style.setProperty('--theme-r', `${maxRadius}px`);
+      rootEl.classList.add('theme-switching');
+      try {
+        const vt = document.startViewTransition(applyThemeDom);
+        if (vt && vt.finished && typeof vt.finished.finally === 'function') {
+          vt.finished.finally(() => {
+            rootEl.classList.remove('theme-switching');
+          });
+        } else {
+          rootEl.classList.remove('theme-switching');
+        }
+      } catch (_) {
+        rootEl.classList.remove('theme-switching');
+        applyThemeDom();
+      }
+    } else {
+      applyThemeDom();
     }
 
     if (!silent && typeof this.showToast === 'function') {
@@ -324,9 +379,9 @@ export const modalMethods = {
     }
   },
 
-  toggleTheme() {
+  toggleTheme(originEvent = null) {
     const next = this.state.theme === 'light' ? 'dark' : 'light';
-    this.setTheme(next, false);
+    this.setTheme(next, false, originEvent);
   },
 
   // ================== 四档阅读字号自适应与记忆引擎 ==================

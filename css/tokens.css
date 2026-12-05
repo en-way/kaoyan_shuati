@@ -1,78 +1,132 @@
 /* ==========================================================================
-   css/tokens.css - 现代学术沉浸风双主题 Token、流体字号引擎与关键帧动画
+   css/tokens.css - Vivid Gradient Learning 视觉系统 (方案 A：翡翠绿 Emerald)
+   双主题 Token、圆角/阴影层次、纯 CSS 关键帧、View Transitions 与三档性能降级
    ========================================================================== */
 :root,
 html[data-theme="dark"],
 body.theme-dark {
   color-scheme: dark;
-  --bg-main: #090d16;
-  --bg-card: #161f30;
-  --bg-card-hover: #1d283d;
-  --bg-card-active: #24324d;
-  --bg-elevated: #111827;
-  --bg-header: rgba(9, 13, 22, 0.88);
-  --bg-backdrop: rgba(4, 8, 16, 0.76);
-  --bg-subtle: rgba(148, 163, 184, 0.06);
-  --bg-subtle-hover: rgba(148, 163, 184, 0.12);
-  --bg-input: #0d1320;
 
-  --border-color: rgba(148, 163, 184, 0.16);
-  --border-strong: rgba(148, 163, 184, 0.30);
-  --border-focus: #38bdf8;
+  /* ---- 方案 A 深色沉浸模式 (Emerald Dark) ---- */
+  --bg: #0A1413;
+  --bg-rgb: 10 20 19;
+  --surface: #101F1C;
+  --surface-2: #162B27;
+  --surface-3: #203A35;
 
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  --border: #2A4A44;
+  --border-strong: #406A62;
 
-  --btn-solid-green-bg: #047857;
-  --btn-solid-amber-bg: #b45309;
-  --btn-solid-coral-bg: #be123c;
+  --fg: #ECFAF5;
+  --fg-muted: #AFD2C7;
+  --fg-subtle: #92BAAE;
 
-  /* 现代学术主色：清透天青蓝（高对比、克制无刺眼霓虹光） */
-  --accent-cyan: #38bdf8;
-  --accent-cyan-hover: #60d0ff;
-  --accent-cyan-soft: rgba(56, 189, 248, 0.13);
-  --accent-cyan-soft-hover: rgba(56, 189, 248, 0.22);
-  --accent-cyan-border: rgba(56, 189, 248, 0.38);
-  --accent-on-primary: #041524;
+  --primary: rgb(5 122 85);
+  --primary-hover: rgb(4 140 98);
+  --primary-fg: #FFFFFF;
+  --primary-soft: rgb(18 58 48);
+  --primary-soft-fg: rgb(167 243 208);
 
-  --accent-blue: #60a5fa;
-  --accent-green: #22c55e;
-  --accent-green-soft: rgba(34, 197, 94, 0.14);
-  --accent-green-border: rgba(34, 197, 94, 0.38);
-  --accent-coral: #fb7185;
-  --accent-coral-soft: rgba(251, 113, 133, 0.14);
-  --accent-coral-border: rgba(251, 113, 133, 0.38);
-  --accent-amber: #fbbf24;
-  --accent-amber-soft: rgba(251, 191, 36, 0.14);
+  --grad-brand: linear-gradient(135deg, rgb(5 122 85), rgb(15 118 110));
+  --grad-brand-wide: linear-gradient(120deg, rgb(5 122 85), rgb(15 118 110), rgb(2 132 199));
+  --grad-mesh:
+    radial-gradient(58% 48% at 14% 0%, rgb(16 185 129 / 0.22), transparent 72%),
+    radial-gradient(50% 44% at 88% 8%, rgb(45 212 191 / 0.16), transparent 72%),
+    radial-gradient(45% 40% at 55% 100%, rgb(132 204 22 / 0.11), transparent 70%);
+
+  --shadow-brand: 0 10px 28px -10px rgb(16 185 129 / 0.42), 0 4px 12px -4px rgb(20 184 166 / 0.28);
+  --shadow-1: 0 2px 10px rgba(2, 10, 8, 0.34);
+  --shadow-card: 0 4px 20px rgba(2, 10, 8, 0.42), 0 1px 0 rgba(167, 243, 208, 0.04) inset;
+  --shadow-card-hover: 0 14px 32px rgba(2, 10, 8, 0.54), 0 0 0 1px rgb(16 185 129 / 0.18);
+  --shadow-float: 0 24px 56px rgba(2, 10, 8, 0.68), 0 8px 24px -8px rgb(5 122 85 / 0.26);
+  --shadow-modal: var(--shadow-float);
+
+  /* ---- WCAG AA 语义色 (深色) ---- */
+  --success: rgb(74 222 128);
+  --success-soft: rgb(20 58 44);
+  --danger: rgb(248 113 113);
+  --danger-soft: rgb(72 28 38);
+  --warning: rgb(251 191 36);
+  --warning-soft: rgb(68 50 22);
+  --info: rgb(96 165 250);
+  --info-soft: rgb(25 46 84);
+
+  /* ---- 旧变量兼容映射 (无缝覆盖全站旧引用) ---- */
+  --bg-main: var(--bg);
+  --bg-card: var(--surface);
+  --bg-card-hover: var(--surface-2);
+  --bg-card-active: var(--surface-3);
+  --bg-elevated: var(--surface-2);
+  --bg-header: rgba(10, 20, 19, 0.84);
+  --bg-header-solid: rgba(10, 20, 19, 0.96);
+  --bg-backdrop: rgba(4, 12, 10, 0.76);
+  --bg-subtle: rgba(167, 243, 208, 0.06);
+  --bg-subtle-hover: rgba(167, 243, 208, 0.12);
+  --bg-input: #0D1917;
+
+  --border-color: var(--border);
+  --border-focus: #34D399;
+
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --text-muted: var(--fg-subtle);
+
+  --btn-solid-green-bg: #057A55;
+  --btn-solid-amber-bg: #A14A08;
+  --btn-solid-coral-bg: #CD2020;
+
+  --accent-cyan: #34D399;
+  --accent-cyan-hover: #6EE7B7;
+  --accent-cyan-soft: var(--primary-soft);
+  --accent-cyan-soft-hover: rgba(16, 185, 129, 0.24);
+  --accent-cyan-border: rgba(52, 211, 153, 0.38);
+  --accent-on-primary: var(--primary-fg);
+
+  --accent-blue: var(--info);
+  --accent-green: var(--success);
+  --accent-green-soft: var(--success-soft);
+  --accent-green-border: rgba(74, 222, 128, 0.38);
+  --accent-coral: var(--danger);
+  --accent-coral-soft: var(--danger-soft);
+  --accent-coral-border: rgba(248, 113, 113, 0.38);
+  --accent-amber: var(--warning);
+  --accent-amber-soft: var(--warning-soft);
   --accent-amber-border: rgba(251, 191, 36, 0.38);
-  --accent-gold: #eab308;
-  --accent-purple: #c084fc;
-  --accent-purple-soft: rgba(192, 132, 252, 0.14);
-  --accent-purple-border: rgba(192, 132, 252, 0.36);
+  --accent-gold: #FBBF24;
+  --accent-purple: #2DD4BF;
+  --accent-purple-soft: rgba(45, 212, 191, 0.14);
+  --accent-purple-border: rgba(45, 212, 191, 0.36);
 
-  --surface-control: rgba(148, 163, 184, 0.08);
-  --surface-keycap: linear-gradient(180deg, #243044 0%, #161f30 100%);
-  --surface-keycap-border: rgba(148, 163, 184, 0.22);
-  --surface-keycap-bottom: rgba(0, 0, 0, 0.65);
+  --surface-control: rgba(167, 243, 208, 0.08);
+  --surface-keycap: linear-gradient(180deg, #203A35 0%, #101F1C 100%);
+  --surface-keycap-border: #335850;
+  --surface-keycap-bottom: rgba(2, 10, 8, 0.72);
 
-  --glow-cyan: 0 2px 12px rgba(56, 189, 248, 0.22);
-  --glow-green: 0 2px 12px rgba(34, 197, 94, 0.22);
-  --glow-coral: 0 2px 12px rgba(251, 113, 133, 0.22);
-  --glow-amber: 0 2px 12px rgba(251, 191, 36, 0.22);
-  --shadow-card: 0 4px 20px rgba(2, 6, 16, 0.38), 0 1px 0 rgba(255, 255, 255, 0.03) inset;
-  --shadow-card-hover: 0 14px 32px rgba(2, 6, 16, 0.52);
-  --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.62);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --glow-cyan: var(--shadow-brand);
+  --glow-green: 0 4px 16px rgba(74, 222, 128, 0.22);
+  --glow-coral: 0 4px 16px rgba(248, 113, 113, 0.22);
+  --glow-amber: 0 4px 16px rgba(251, 191, 36, 0.22);
 
+  /* ---- 动效时长与弹簧缓动 ---- */
+  --dur-fast: 130ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --dur-enter: 500ms;
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: var(--ease-spring);
+
+  /* ---- 字体与圆角层次 ---- */
   --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
   --radius-full: 9999px;
 
-  /* 流体自适应字号引擎 (Fluid Typography + 4档手动缩放倍率) */
+  /* ---- 流体自适应字号引擎 (Fluid Typography + 4档手动缩放倍率) ---- */
   --font-scale: 1;
   --fs-stem: calc(clamp(16.5px, 0.45vw + 15px, 19px) * var(--font-scale, 1));
   --fs-sub: calc(clamp(14.5px, 0.35vw + 13.5px, 16.5px) * var(--font-scale, 1));
@@ -83,68 +137,110 @@ body.theme-dark {
   --fs-mistake-expl: calc(clamp(13px, 0.25vw + 12px, 14.6px) * var(--font-scale, 1));
 }
 
-/* 温润象牙宣纸浅色护眼主题 (data-theme="light") */
+/* ---- 方案 A 浅色护眼纸感主题 (data-theme="light") ---- */
 html[data-theme="light"],
 html[data-theme="light"] body,
 body.theme-light {
   color-scheme: light;
-  --bg-main: #f3f1eb;
-  --bg-card: #ffffff;
-  --bg-card-hover: #fcfbf8;
-  --bg-card-active: #f2efe6;
-  --bg-elevated: #e8e4da;
-  --bg-header: rgba(243, 241, 235, 0.90);
-  --bg-backdrop: rgba(15, 23, 42, 0.48);
-  --bg-subtle: rgba(15, 23, 42, 0.045);
-  --bg-subtle-hover: rgba(15, 23, 42, 0.085);
-  --bg-input: #ffffff;
 
-  --border-color: rgba(15, 23, 42, 0.14);
-  --border-strong: rgba(15, 23, 42, 0.24);
-  --border-focus: #026aa7;
+  --bg: #FBF9F4;
+  --bg-rgb: 251 249 244;
+  --surface: #FFFFFF;
+  --surface-2: #F1F9F6;
+  --surface-3: #E4F2EC;
 
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #526075;
+  --border: #D6EAE2;
+  --border-strong: #B2D6C8;
 
-  --btn-solid-green-bg: #047857;
-  --btn-solid-amber-bg: #b45309;
-  --btn-solid-coral-bg: #be123c;
+  --fg: #1C1930;
+  --fg-muted: #524E6E;
+  --fg-subtle: #646082;
 
-  --accent-cyan: #026aa7;
-  --accent-cyan-hover: #0284c7;
-  --accent-cyan-soft: rgba(2, 106, 167, 0.11);
-  --accent-cyan-soft-hover: rgba(2, 106, 167, 0.18);
-  --accent-cyan-border: rgba(2, 106, 167, 0.36);
-  --accent-on-primary: #ffffff;
+  --primary: rgb(5 122 85);
+  --primary-hover: rgb(4 108 78);
+  --primary-fg: #FFFFFF;
+  --primary-soft: rgb(229 249 240);
+  --primary-soft-fg: rgb(6 95 70);
 
-  --accent-blue: #1d4ed8;
-  --accent-green: #047857;
-  --accent-green-soft: rgba(4, 120, 87, 0.11);
-  --accent-green-border: rgba(4, 120, 87, 0.36);
-  --accent-coral: #be123c;
-  --accent-coral-soft: rgba(190, 18, 60, 0.10);
-  --accent-coral-border: rgba(190, 18, 60, 0.34);
-  --accent-amber: #b45309;
-  --accent-amber-soft: rgba(180, 83, 9, 0.11);
-  --accent-amber-border: rgba(180, 83, 9, 0.34);
-  --accent-gold: #a16207;
-  --accent-purple: #6d28d9;
-  --accent-purple-soft: rgba(109, 40, 217, 0.10);
-  --accent-purple-border: rgba(109, 40, 217, 0.32);
+  --grad-brand: linear-gradient(135deg, rgb(5 122 85), rgb(15 118 110));
+  --grad-brand-wide: linear-gradient(120deg, rgb(5 122 85), rgb(15 118 110), rgb(2 132 199));
+  --grad-mesh:
+    radial-gradient(58% 48% at 14% 0%, rgb(16 185 129 / 0.16), transparent 72%),
+    radial-gradient(50% 44% at 88% 8%, rgb(20 184 166 / 0.14), transparent 72%),
+    radial-gradient(45% 40% at 55% 100%, rgb(101 163 13 / 0.09), transparent 70%);
 
-  --surface-control: rgba(15, 23, 42, 0.06);
-  --surface-keycap: linear-gradient(180deg, #ffffff 0%, #eef2f6 100%);
-  --surface-keycap-border: #cbd5e1;
-  --surface-keycap-bottom: #94a3b8;
+  --shadow-brand: 0 10px 26px -10px rgb(5 122 85 / 0.40), 0 3px 10px -4px rgb(15 118 110 / 0.24);
+  --shadow-1: 0 2px 8px rgba(28, 25, 48, 0.05);
+  --shadow-card: 0 2px 6px rgba(28, 25, 48, 0.04), 0 8px 22px -6px rgb(5 122 85 / 0.08);
+  --shadow-card-hover: 0 12px 28px -8px rgb(5 122 85 / 0.20), 0 4px 12px rgba(28, 25, 48, 0.06);
+  --shadow-float: 0 22px 48px rgba(28, 25, 48, 0.16), 0 8px 24px -8px rgb(5 122 85 / 0.18);
+  --shadow-modal: var(--shadow-float);
 
-  --glow-cyan: 0 2px 10px rgba(2, 106, 167, 0.18);
-  --glow-green: 0 2px 10px rgba(4, 120, 87, 0.18);
-  --glow-coral: 0 2px 10px rgba(190, 18, 60, 0.18);
-  --glow-amber: 0 2px 10px rgba(180, 83, 9, 0.18);
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.07), 0 6px 18px rgba(15, 23, 42, 0.05);
-  --shadow-card-hover: 0 10px 26px rgba(15, 23, 42, 0.11);
-  --shadow-modal: 0 20px 44px rgba(15, 23, 42, 0.20);
+  /* ---- WCAG AA 语义色 (浅色) ---- */
+  --success: rgb(21 128 61);
+  --success-soft: rgb(220 252 231);
+  --danger: rgb(205 32 32);
+  --danger-soft: rgb(254 226 226);
+  --warning: rgb(161 74 8);
+  --warning-soft: rgb(254 243 199);
+  --info: rgb(3 105 161);
+  --info-soft: rgb(224 242 254);
+
+  /* ---- 旧变量兼容映射 (浅色) ---- */
+  --bg-main: var(--bg);
+  --bg-card: var(--surface);
+  --bg-card-hover: var(--surface-2);
+  --bg-card-active: var(--surface-3);
+  --bg-elevated: var(--surface-2);
+  --bg-header: rgba(251, 249, 244, 0.86);
+  --bg-header-solid: rgba(251, 249, 244, 0.96);
+  --bg-backdrop: rgba(28, 25, 48, 0.44);
+  --bg-subtle: rgba(5, 122, 85, 0.045);
+  --bg-subtle-hover: rgba(5, 122, 85, 0.09);
+  --bg-input: #FFFFFF;
+
+  --border-color: var(--border);
+  --border-focus: var(--primary);
+
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --text-muted: var(--fg-subtle);
+
+  --btn-solid-green-bg: rgb(5 122 85);
+  --btn-solid-amber-bg: rgb(161 74 8);
+  --btn-solid-coral-bg: rgb(205 32 32);
+
+  --accent-cyan: var(--primary);
+  --accent-cyan-hover: var(--primary-hover);
+  --accent-cyan-soft: var(--primary-soft);
+  --accent-cyan-soft-hover: rgba(5, 122, 85, 0.16);
+  --accent-cyan-border: rgba(5, 122, 85, 0.34);
+  --accent-on-primary: var(--primary-fg);
+
+  --accent-blue: var(--info);
+  --accent-green: var(--success);
+  --accent-green-soft: var(--success-soft);
+  --accent-green-border: rgba(21, 128, 61, 0.34);
+  --accent-coral: var(--danger);
+  --accent-coral-soft: var(--danger-soft);
+  --accent-coral-border: rgba(205, 32, 32, 0.32);
+  --accent-amber: var(--warning);
+  --accent-amber-soft: var(--warning-soft);
+  --accent-amber-border: rgba(161, 74, 8, 0.34);
+  --accent-gold: rgb(161 74 8);
+  --accent-purple: rgb(15 118 110);
+  --accent-purple-soft: rgba(15, 118, 110, 0.10);
+  --accent-purple-border: rgba(15, 118, 110, 0.32);
+
+  --surface-control: rgba(28, 25, 48, 0.055);
+  --surface-keycap: linear-gradient(180deg, #FFFFFF 0%, #EEF6F2 100%);
+  --surface-keycap-border: #C4DDD2;
+  --surface-keycap-bottom: #9AC2B3;
+
+  --glow-cyan: var(--shadow-brand);
+  --glow-green: 0 3px 12px rgba(21, 128, 61, 0.18);
+  --glow-coral: 0 3px 12px rgba(205, 32, 32, 0.16);
+  --glow-amber: 0 3px 12px rgba(161, 74, 8, 0.18);
 }
 
 html[data-font-size="sm"],
@@ -168,12 +264,23 @@ body[data-font-size="xl"] {
 }
 
 /* ==========================================================================
-   Micro-Animations (极速灵动动效 180ms ~ 220ms GPU 加速)
+   纯 CSS 学术动效关键帧与 View Transitions 主题圆形扩散过渡
    ========================================================================== */
-@keyframes cardSlideLeft {
+@keyframes staggerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes q-slide-next {
   0% {
-    opacity: 0.15;
-    transform: translate3d(20px, 0, 0);
+    opacity: 0.2;
+    transform: translate3d(28px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -181,10 +288,10 @@ body[data-font-size="xl"] {
   }
 }
 
-@keyframes cardSlideRight {
+@keyframes q-slide-prev {
   0% {
-    opacity: 0.15;
-    transform: translate3d(-20px, 0, 0);
+    opacity: 0.2;
+    transform: translate3d(-28px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -192,27 +299,7 @@ body[data-font-size="xl"] {
   }
 }
 
-.anim-slide-left {
-  animation: cardSlideLeft 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.anim-slide-right {
-  animation: cardSlideRight 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes correctPulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.01); box-shadow: 0 0 0 3px var(--accent-green-soft); }
-  100% { transform: scale(1); }
-}
-
-@keyframes wrongShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-3px); }
-  75% { transform: translateX(3px); }
-}
-
-@keyframes viewFadeSlideIn {
+@keyframes tab-fade-in {
   from {
     opacity: 0;
     transform: translate3d(0, 6px, 0);
@@ -223,10 +310,128 @@ body[data-font-size="xl"] {
   }
 }
 
+@keyframes nudge-correct {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.025); box-shadow: 0 0 0 4px var(--success-soft); }
+  75% { transform: scale(0.995); }
+  100% { transform: scale(1); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-6px, 0, 0); }
+  40% { transform: translate3d(5px, 0, 0); }
+  65% { transform: translate3d(-3px, 0, 0); }
+  85% { transform: translate3d(2px, 0, 0); }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes slide-up-sheet {
+  from {
+    opacity: 0.4;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes row-exiting {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.96);
+  }
+}
+
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes enwayRipple {
+  0% {
+    opacity: 0.42;
+    transform: scale(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes themeReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+}
+
+/* ---- 兼容别名关键帧（保持旧引用平滑迁移） ---- */
+@keyframes cardSlideLeft {
+  0% { opacity: 0.2; transform: translate3d(28px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes cardSlideRight {
+  0% { opacity: 0.2; transform: translate3d(-28px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.anim-slide-left {
+  animation: q-slide-next var(--dur-base) var(--ease-spring) both;
+}
+
+.anim-slide-right {
+  animation: q-slide-prev var(--dur-base) var(--ease-spring) both;
+}
+
+@keyframes correctPulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.025); box-shadow: 0 0 0 4px var(--success-soft); }
+  75% { transform: scale(0.995); }
+  100% { transform: scale(1); }
+}
+
+@keyframes wrongShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-6px, 0, 0); }
+  40% { transform: translate3d(5px, 0, 0); }
+  65% { transform: translate3d(-3px, 0, 0); }
+  85% { transform: translate3d(2px, 0, 0); }
+}
+
+@keyframes viewFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes cardRevealUp {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.99);
+    transform: translate3d(0, 14px, 0) scale(0.985);
   }
   to {
     opacity: 1;
@@ -237,18 +442,18 @@ body[data-font-size="xl"] {
 @keyframes cardExitOut {
   from {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   to {
     opacity: 0;
-    transform: scale(0.97) translate3d(8px, 0, 0);
+    transform: translate3d(28px, 0, 0) scale(0.96);
   }
 }
 
 @keyframes panelFadeIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 4px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
@@ -267,6 +472,72 @@ body[data-font-size="xl"] {
   }
 }
 
+/* ---- View Transition 明暗主题圆形扩散切场 ---- */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: themeReveal 480ms var(--ease-spring) both;
+}
+
+html[data-motion="off"]::view-transition-new(root) {
+  animation: none !important;
+}
+
+/* ---- 三档性能自适应降级 (data-motion="full | lite | off") ---- */
+html[data-motion="lite"] .progress-shimmer::after,
+html[data-motion="off"] .progress-shimmer::after {
+  display: none !important;
+  animation: none !important;
+}
+
+html[data-motion="lite"] .app-header,
+html[data-motion="lite"] .mobile-bottom-nav,
+html[data-motion="lite"] .app-toast,
+html[data-motion="lite"] .modal-backdrop.is-open,
+html[data-motion="lite"] .drawer-backdrop.is-open,
+html[data-motion="off"] .app-header,
+html[data-motion="off"] .mobile-bottom-nav,
+html[data-motion="off"] .app-toast,
+html[data-motion="off"] .modal-backdrop.is-open,
+html[data-motion="off"] .drawer-backdrop.is-open {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-motion="lite"] .app-header,
+html[data-motion="off"] .app-header {
+  background: var(--bg-header-solid);
+}
+
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion="off"] .stagger-item {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -275,5 +546,15 @@ body[data-font-size="xl"] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .stagger-item {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .progress-shimmer::after {
+    display: none !important;
+    animation: none !important;
   }
 }

@@ -125,9 +125,15 @@ export const practiceViewMethods = {
     return this.state.questions[this.state.currentIndex];
   },
 
-  renderQuestion() {
+  renderQuestion(justEvaluated = false) {
     const q = this.getCurrentQuestion();
     const card = document.getElementById('questionCard');
+    const progBar = document.getElementById('practiceProgressBar');
+    if (progBar) {
+      const totalLen = Array.isArray(this.state.questions) ? this.state.questions.length : 0;
+      const pct = (q && totalLen > 0) ? Math.round(((this.state.currentIndex + 1) / totalLen) * 100) : 0;
+      progBar.style.width = `${pct}%`;
+    }
     if (!q) {
       if (card) {
         const stem = document.getElementById('qStem');
@@ -246,9 +252,9 @@ export const practiceViewMethods = {
       } else if (mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') {
         if (this.state.isEvaluated) {
           if (stdAns.includes(opt.key)) {
-            extraClass += ' is-correct-std';
+            extraClass += justEvaluated ? ' is-correct-std just-evaluated' : ' is-correct-std';
           } else if (isSelected) {
-            extraClass += ' is-wrong-selected';
+            extraClass += justEvaluated ? ' is-wrong-selected just-evaluated' : ' is-wrong-selected';
           }
         }
       }
@@ -353,7 +359,7 @@ export const practiceViewMethods = {
         this.updateMistakeBadges();
       }
     }
-    this.renderQuestion();
+    this.renderQuestion(Boolean(evalNow));
     if (evalNow && typeof window !== 'undefined' && window.innerWidth <= 768 && typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         const panel = document.getElementById('explanationPanel');
@@ -368,6 +374,10 @@ export const practiceViewMethods = {
     const card = document.getElementById('questionCard');
     if (!card) return;
     card.classList.remove('anim-slide-left', 'anim-slide-right');
+    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (motionOff || reducedMotion) return;
     void card.offsetWidth;
     card.classList.add(direction === 'left' ? 'anim-slide-left' : 'anim-slide-right');
   },

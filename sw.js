@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20271123_${VERSION}_15`;
+const ASSET_VER = `20271123_${VERSION}_16`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 

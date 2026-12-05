@@ -188,9 +188,9 @@
   }
 
   .question-card {
-    padding: 13px 12px;
+    padding: 15px 12px 13px;
     gap: 11px;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
   }
 
   .q-stem {
@@ -354,11 +354,11 @@
     width: 100% !important;
     max-height: 85vh;
     max-height: 85dvh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     align-self: flex-end;
     margin: 0 !important;
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-    animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slide-up-sheet 320ms var(--ease-spring) both;
   }
 
   .modal-backdrop.is-closing .modal-bottom-sheet {
@@ -831,12 +831,10 @@
 
   .chapter-card {
     position: relative;
-    overflow: hidden;
   }
 
   .chapter-card:hover {
     border-color: var(--accent-cyan-border);
-    box-shadow: var(--shadow-card-hover);
   }
 
   /* 做题页 PC 双栏自适应布局 (左侧题目卡片 + 右侧专属答案解析面板) */
@@ -898,7 +896,7 @@
     overscroll-behavior: contain;
     min-height: 0;
     scrollbar-width: thin;
-    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
+    animation: tab-fade-in 200ms var(--ease-spring) both;
   }
 
   .expl-placeholder-inner {
@@ -954,7 +952,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
+    animation: tab-fade-in 200ms var(--ease-spring) both;
   }
 
   .side-expl-header {
@@ -1128,7 +1126,7 @@
     justify-content: space-between;
     height: 100%;
     min-height: 0;
-    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
+    animation: tab-fade-in 200ms var(--ease-spring) both;
   }
 
   .side-exam-header {

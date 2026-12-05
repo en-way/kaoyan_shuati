@@ -1,5 +1,5 @@
 /* ==========================================================================
-   css/base.css - 全局重置、克制吸顶导航栏、云同步状态栏与全局 Toast
+   css/base.css - 全局重置、背景网格氛围、纯 CSS 交互质感与吸顶导航栏
    ========================================================================== */
 * {
   box-sizing: border-box;
@@ -13,8 +13,8 @@ html {
 
 body {
   font-family: var(--font-family);
-  background-color: var(--bg-main);
-  color: var(--text-primary);
+  background-color: var(--bg);
+  color: var(--fg);
   line-height: 1.65;
   letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
@@ -25,13 +25,25 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  position: relative;
   overflow-x: clip;
   overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color var(--dur-base) var(--ease-spring), color var(--dur-base) var(--ease-spring);
+}
+
+/* 柔和学术背景氛围网格（不遮挡正文卡片阅读对比度） */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--grad-mesh);
+  background-repeat: no-repeat;
 }
 
 button,
@@ -65,14 +77,130 @@ body.modal-open {
 .desktop-only-inline { display: inline; }
 .mobile-only { display: none !important; }
 
+/* ==========================================================================
+   Vivid Gradient Learning 通用纯 CSS 质感类与动效基类
+   ========================================================================== */
+.card-vivid-hover {
+  position: relative;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    box-shadow var(--dur-base) var(--ease-spring),
+    border-color var(--dur-fast) ease;
+}
+
+.card-vivid-hover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--grad-brand-wide);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-spring);
+}
+
+.card-vivid-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-brand);
+}
+
+.card-vivid-hover:hover::before {
+  opacity: 1;
+}
+
+/* 主按钮高光扫过 */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 55%;
+  height: 140%;
+  background: linear-gradient(105deg, transparent 18%, rgba(255, 255, 255, 0.28) 50%, transparent 82%);
+  transform: translateX(-120%);
+  pointer-events: none;
+  transition: transform 0.65s var(--ease-spring);
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(220%);
+}
+
+/* 进度条品牌渐变 + 2.4s 柔和流光 */
+.progress-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--grad-brand);
+}
+
+.progress-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  transform: translateX(-100%);
+  animation: progressShimmer 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 错峰入场项 (支持 --i 索引，上限 12 项 * 45ms) */
+.stagger-item {
+  animation: staggerIn var(--dur-enter) var(--ease-spring) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 45ms);
+}
+
+/* 极轻按钮点击水波纹 (.enway-ripple) */
+.enway-ripple {
+  position: relative;
+  overflow: hidden;
+}
+
+.enway-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.30);
+  pointer-events: none;
+  transform: scale(0);
+  animation: enwayRipple 480ms var(--ease-spring) forwards;
+}
+
+html[data-theme="light"] .nav-btn:not(.active) .enway-ripple-wave,
+html[data-theme="light"] .subject-tab:not(.active) .enway-ripple-wave {
+  background: rgba(5, 122, 85, 0.16);
+}
+
+/* 120Hz 触屏端优化：关闭无悬停态设备上的高开销 hover 光环/扫光与位移 */
+@media (hover: none) {
+  .card-vivid-hover:hover {
+    transform: none !important;
+    box-shadow: var(--shadow-card);
+  }
+  .card-vivid-hover::before,
+  .btn-sheen::after {
+    display: none !important;
+  }
+}
+
 /* ================== HEADER ================== */
 .app-header {
   height: 60px;
   min-height: 60px;
   background: var(--bg-header);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border-color);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -104,28 +232,29 @@ body.modal-open {
 }
 
 .brand-badge {
-  background: var(--accent-cyan);
-  color: var(--accent-on-primary);
+  background: var(--grad-brand);
+  color: var(--primary-fg);
   font-weight: 800;
   font-size: 11px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: var(--radius-sm);
   letter-spacing: 0.4px;
+  box-shadow: var(--shadow-1);
 }
 
 .brand-title {
   font-size: 15.5px;
   font-weight: 700;
   letter-spacing: -0.2px;
-  color: var(--text-primary);
+  color: var(--fg);
 }
 
 .brand-sub {
   font-size: 11.5px;
   color: var(--accent-cyan);
-  background: var(--accent-cyan-soft);
+  background: var(--primary-soft);
   border: 1px solid var(--accent-cyan-border);
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: var(--radius-full);
   font-weight: 600;
 }
@@ -135,17 +264,17 @@ body.modal-open {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--fg-subtle);
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
   white-space: nowrap;
 }
 
-.crumb-item { cursor: pointer; transition: color 0.18s; flex-shrink: 0; }
+.crumb-item { cursor: pointer; transition: color var(--dur-fast) ease; flex-shrink: 0; }
 .crumb-item:hover { color: var(--accent-cyan); }
 .crumb-active {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-weight: 500;
   display: inline-block;
   max-width: clamp(120px, 18vw, 320px);
@@ -165,7 +294,7 @@ body.modal-open {
 
 .timer-badge {
   background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border);
   border-radius: var(--radius-full);
   padding: 4px 11px;
   display: flex;
@@ -176,7 +305,7 @@ body.modal-open {
 }
 
 .timer-icon { font-size: 12px; }
-.timer-label { color: var(--text-muted); font-size: 11px; }
+.timer-label { color: var(--fg-subtle); font-size: 11px; }
 .timer-val {
   font-family: var(--font-mono);
   font-weight: 700;
@@ -193,17 +322,17 @@ body.modal-open {
 .nav-links {
   display: flex;
   align-items: center;
-  background: var(--bg-elevated);
+  background: var(--surface-2);
   padding: 3px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .nav-btn {
   background: transparent;
   border: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
@@ -215,20 +344,20 @@ body.modal-open {
   gap: 6px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
-.nav-btn:hover { color: var(--text-primary); }
+.nav-btn:hover { color: var(--fg); }
 .nav-btn:active { transform: scale(0.97); }
 .nav-btn.active,
 .nav-btn.active:hover {
-  background: var(--accent-cyan);
-  color: var(--accent-on-primary);
-  box-shadow: var(--glow-cyan);
+  background: var(--grad-brand);
+  color: var(--primary-fg);
+  box-shadow: var(--shadow-brand);
 }
 
 .badge-count {
-  background: var(--accent-coral);
+  background: var(--danger);
   color: #fff;
   font-size: 10px;
   line-height: 1;
@@ -248,9 +377,9 @@ body.modal-open {
 }
 
 .icon-btn {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
   padding: 6px 11px;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -260,11 +389,11 @@ body.modal-open {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: all var(--dur-fast) var(--ease-spring);
 }
 .icon-btn:hover {
   border-color: var(--accent-cyan-border);
-  background: var(--accent-cyan-soft);
+  background: var(--primary-soft);
   color: var(--accent-cyan);
 }
 .icon-btn:active {
@@ -277,6 +406,7 @@ body.modal-open {
   display: flex;
   flex-direction: column;
   position: relative;
+  z-index: 1;
 }
 
 .view-section {
@@ -288,7 +418,7 @@ body.modal-open {
 .view-section.active {
   display: flex;
   flex-direction: column;
-  animation: viewFadeSlideIn 0.2s var(--ease-out-expo) both;
+  animation: viewFadeSlideIn var(--dur-base) var(--ease-spring) both;
 }
 
 /* ================== CLOUD AUTH & SYNC MODULE ================== */
@@ -300,7 +430,7 @@ body.modal-open {
 }
 
 .btn-auth-login {
-  background: var(--accent-cyan-soft);
+  background: var(--primary-soft);
   border: 1px solid var(--accent-cyan-border);
   color: var(--accent-cyan);
   padding: 6px 14px;
@@ -308,12 +438,14 @@ body.modal-open {
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
-  transition: all 0.18s ease;
+  transition: all var(--dur-fast) var(--ease-spring);
 }
 
 .btn-auth-login:hover {
-  background: var(--accent-cyan-soft-hover);
-  border-color: var(--accent-cyan);
+  background: var(--grad-brand);
+  border-color: transparent;
+  color: var(--primary-fg);
+  box-shadow: var(--shadow-brand);
 }
 
 .user-logged-in-block {
@@ -323,9 +455,9 @@ body.modal-open {
 }
 
 .btn-sync-pill {
-  background: var(--accent-green-soft);
+  background: var(--success-soft);
   border: 1px solid var(--accent-green-border);
-  color: var(--accent-green);
+  color: var(--success);
   padding: 5px 12px;
   border-radius: var(--radius-full);
   font-size: 12px;
@@ -334,16 +466,16 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all 0.18s ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .btn-sync-pill:hover {
-  border-color: var(--accent-green);
+  border-color: var(--success);
   filter: brightness(1.06);
 }
 
 .btn-download-pill {
-  background: var(--accent-cyan-soft);
+  background: var(--primary-soft);
   border-color: var(--accent-cyan-border);
   color: var(--accent-cyan);
 }
@@ -354,21 +486,21 @@ body.modal-open {
 }
 
 .btn-sync-pill.dirty {
-  background: var(--accent-amber-soft);
+  background: var(--warning-soft);
   border-color: var(--accent-amber-border);
-  color: var(--accent-amber);
+  color: var(--warning);
   animation: pulse-sync 2s infinite ease-in-out;
 }
 
 .btn-sync-pill.network-weak {
-  background: var(--accent-amber-soft) !important;
-  border-color: var(--accent-amber) !important;
-  color: var(--accent-amber) !important;
+  background: var(--warning-soft) !important;
+  border-color: var(--warning) !important;
+  color: var(--warning) !important;
   animation: pulse-sync 1.8s infinite ease-in-out;
 }
 
 .btn-sync-pill.network-weak:hover {
-  border-color: var(--accent-amber) !important;
+  border-color: var(--warning) !important;
 }
 
 @keyframes pulse-sync {
@@ -390,17 +522,17 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   padding: 5px 10px;
   border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  transition: all 0.18s ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .user-badge:hover {
-  background: var(--bg-subtle-hover);
+  background: var(--surface-3);
   border-color: var(--border-strong);
 }
 
@@ -408,13 +540,13 @@ body.modal-open {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent-green);
+  background: var(--success);
 }
 
 .user-nickname {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--fg);
   max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -423,7 +555,7 @@ body.modal-open {
 
 .user-arrow {
   font-size: 10px;
-  color: var(--text-muted);
+  color: var(--fg-subtle);
 }
 
 /* User Dropdown Menu */
@@ -431,15 +563,15 @@ body.modal-open {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   min-width: 196px;
-  box-shadow: var(--shadow-modal);
+  box-shadow: var(--shadow-float);
   z-index: 1000;
   padding: 6px;
   transform-origin: top right;
-  animation: popoverIn 0.16s var(--ease-out-expo) both;
+  animation: popoverIn var(--dur-fast) var(--ease-spring) both;
 }
 
 .user-menu-header {
@@ -458,7 +590,7 @@ body.modal-open {
 
 .user-menu-header strong {
   font-size: 13.5px;
-  color: var(--text-primary);
+  color: var(--fg);
 }
 
 .user-account-pill {
@@ -466,14 +598,14 @@ body.modal-open {
   align-items: center;
   padding: 1.5px 8px;
   border-radius: var(--radius-full);
-  background: var(--accent-cyan-soft);
+  background: var(--primary-soft);
   border: 1px solid var(--accent-cyan-border);
   color: var(--accent-cyan);
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--dur-fast) ease;
   max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -489,12 +621,12 @@ body.modal-open {
 
 .menu-sync-time {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--fg-subtle);
 }
 
 .user-menu-divider {
   height: 1px;
-  background: var(--border-color);
+  background: var(--border);
   margin: 5px 0;
 }
 
@@ -505,22 +637,22 @@ body.modal-open {
   border: none;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 13px;
   cursor: pointer;
   display: flex;
   align-items: center;
-  transition: all 0.15s ease;
+  transition: all var(--dur-fast) ease;
 }
 
 .user-menu-item:hover {
-  background: var(--bg-subtle-hover);
-  color: var(--text-primary);
+  background: var(--surface-2);
+  color: var(--fg);
 }
 
 .user-menu-item.color-coral:hover {
-  background: var(--accent-coral-soft);
-  color: var(--accent-coral);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 /* ================== APP TOAST NOTIFICATIONS ================== */
@@ -546,10 +678,10 @@ body.modal-open {
   border-radius: var(--radius-full);
   font-size: 13.5px;
   font-weight: 600;
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: var(--shadow-float);
   opacity: 0;
   transform: translateY(-8px) scale(0.96);
-  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--dur-base) var(--ease-spring), transform var(--dur-base) var(--ease-spring);
   word-break: break-word;
   text-align: center;
   backdrop-filter: blur(12px);
@@ -567,25 +699,25 @@ body.modal-open {
 }
 
 .app-toast.toast-info {
-  background: var(--bg-card);
-  color: var(--text-primary);
+  background: var(--surface);
+  color: var(--fg);
   border: 1px solid var(--border-strong);
 }
 
 .app-toast.toast-success {
-  background: var(--btn-solid-green-bg, #047857);
-  color: #ffffff;
+  background: var(--btn-solid-green-bg);
+  color: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .app-toast.toast-warning {
-  background: var(--btn-solid-amber-bg, #b45309);
-  color: #ffffff;
+  background: var(--btn-solid-amber-bg);
+  color: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .app-toast.toast-error {
-  background: var(--btn-solid-coral-bg, #be123c);
-  color: #ffffff;
+  background: var(--btn-solid-coral-bg);
+  color: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.18);
 }

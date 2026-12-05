@@ -165,14 +165,14 @@ export const mistakesViewMethods = {
       return;
     }
 
-    container.innerHTML = this.state.mistakesList.map((m) => {
+    container.innerHTML = this.state.mistakesList.map((m, idx) => {
       const userAns = (m.user_selected && m.user_selected.length > 0) ? m.user_selected.join('') : '未作答';
       const stdAns = m.answer || '—';
       const snippet = m.analysis ? m.analysis.slice(0, 120) + '...' : '';
 
       const safeQid = escapeHtml(m.id);
       return `
-        <div class="mistake-card-item" data-qid="${safeQid}">
+        <div class="mistake-card-item stagger-item" data-qid="${safeQid}" style="--i:${idx}">
           <div class="m-item-meta">
             <span class="p-subject-tag">${escapeHtml(this.getSubjectShortName(m.part))}</span>
             <span class="p-chapter-tag">${escapeHtml(m.chapter)}</span>
@@ -192,7 +192,7 @@ export const mistakesViewMethods = {
 
           <div class="m-item-footer">
             <button type="button" class="btn-sm-action" data-action="master-mistake" data-qid="${safeQid}">✓ 标为已攻克</button>
-            <button type="button" class="btn-primary" style="font-size:12px; padding: 6px 14px;" data-action="retry-mistake" data-qid="${safeQid}">
+            <button type="button" class="btn-primary btn-sheen" style="font-size:12px; padding: 6px 14px;" data-action="retry-mistake" data-qid="${safeQid}">
               ⚡ 重刷这道题
             </button>
           </div>
@@ -255,15 +255,16 @@ export const mistakesViewMethods = {
     const card = typeof document !== 'undefined' && typeof document.querySelector === 'function'
       ? document.querySelector(`.mistake-card-item[data-qid="${safeSelectorVal}"]`)
       : null;
+    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!card || reducedMotion || typeof setTimeout !== 'function') {
+    if (!card || motionOff || reducedMotion || typeof setTimeout !== 'function') {
       commitMaster();
       return;
     }
     if (card.classList.contains('is-removing')) return;
     card.classList.add('is-removing');
-    setTimeout(commitMaster, 160);
+    setTimeout(commitMaster, 230);
   },
 
   startMistakesTraining() {

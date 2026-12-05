@@ -243,7 +243,7 @@ export const hubViewMethods = {
     const currentSub = this.state.overview.subjects[this.state.activeSubjectIndex];
     if (!currentSub) return;
 
-    container.innerHTML = currentSub.chapters.map(ch => {
+    container.innerHTML = currentSub.chapters.map((ch, idx) => {
       const percent = ch.total > 0 ? Math.round((ch.answered / ch.total) * 100) : 0;
       const safePart = escapeHtml(currentSub.name);
       const safeChapter = escapeHtml(ch.name);
@@ -256,7 +256,7 @@ export const hubViewMethods = {
         : '';
 
       return `
-        <div class="chapter-card">
+        <div class="chapter-card card-vivid-hover stagger-item" style="--i:${idx}">
           <div class="chapter-card-header">
             <h4 class="chapter-title">${safeChapter}</h4>
             ${accBadge}
@@ -268,11 +268,11 @@ export const hubViewMethods = {
           </div>
 
           <div class="progress-bar-bg">
-            <div class="progress-bar-fill" style="width: ${percent}%;"></div>
+            <div class="progress-bar-fill progress-shimmer" style="width: ${percent}%;"></div>
           </div>
 
           <div class="chapter-actions-row">
-            <button type="button" class="btn-card-primary" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="instant">
+            <button type="button" class="btn-card-primary btn-sheen" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="instant">
               ⚡ 即时刷题
             </button>
             <button type="button" class="btn-card-secondary" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="exam">

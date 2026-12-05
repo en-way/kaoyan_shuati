@@ -12,20 +12,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="考研政治">
-  <meta name="theme-color" content="#090d16">
-  <script>try{if(localStorage.getItem('kaoyan_theme_2027')==='light'){document.documentElement.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#f3f1eb');var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute('content','default');}}catch(e){}</script>
+  <meta name="theme-color" content="#0A1413">
+  <script>try{var r=document.documentElement;if(localStorage.getItem('kaoyan_theme_2027')==='light'){r.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FBF9F4');var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute('content','default');}var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;r.dataset.motion=rm?'off':((navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4)?'lite':'full');}catch(e){}</script>
 
   <title>2027 考研政治 1000 题 · 沉浸式做题系统</title>
 
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_15">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_15">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_15">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_15">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_15">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_15">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_16">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_16">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_16">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_16">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_16">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_16">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -156,19 +156,19 @@
         </div>
 
         <div class="hub-stats-bar">
-          <div class="stat-pill">
+          <div class="stat-pill card-vivid-hover stagger-item" style="--i:0">
             <span class="stat-title">总题量</span>
             <span class="stat-number" id="hubTotalQ">1,148</span>
           </div>
-          <div class="stat-pill">
+          <div class="stat-pill card-vivid-hover stagger-item" style="--i:1">
             <span class="stat-title">已作答</span>
             <span class="stat-number color-cyan" id="hubAnsweredQ">0</span>
           </div>
-          <div class="stat-pill">
+          <div class="stat-pill card-vivid-hover stagger-item" style="--i:2">
             <span class="stat-title">正确率</span>
             <span class="stat-number color-green" id="hubAccuracyRate">0%</span>
           </div>
-          <div class="stat-pill">
+          <div class="stat-pill card-vivid-hover stagger-item" style="--i:3">
             <span class="stat-title">错题待攻克</span>
             <span class="stat-number color-coral" id="hubMistakesQ">0</span>
           </div>
@@ -259,6 +259,9 @@
 
           <!-- Question Card Box -->
           <div class="question-card" id="questionCard">
+            <div class="practice-top-progress" aria-hidden="true">
+              <div id="practiceProgressBar" class="progress-bar-fill progress-shimmer" style="width: 0%;"></div>
+            </div>
             <div class="q-header">
               <div class="q-badges-wrap desktop-only">
                 <span class="q-badge" id="qNumberBadge">第 1 题</span>
@@ -287,7 +290,7 @@
             <div class="q-options" id="qOptions"></div>
 
             <div id="multiSubmitBar" class="multi-submit-bar" style="display:none;">
-              <button type="button" class="btn-submit-multi" data-action="submit-multi">
+              <button type="button" class="btn-submit-multi btn-sheen" data-action="submit-multi">
                 ✓ 确认提交本题
               </button>
               <span class="multi-tip-text">请勾选选项后提交判分</span>
@@ -336,11 +339,11 @@
               <span><kbd class="keycap-tag">F</kbd> 标记</span>
             </div>
 
-            <button id="btnExamSubmit" type="button" class="ctrl-btn btn-exam-finish" style="display:none;" data-action="submit-exam">
+            <button id="btnExamSubmit" type="button" class="ctrl-btn btn-exam-finish btn-sheen" style="display:none;" data-action="submit-exam">
               <span class="btn-text-full">📝 交卷评分</span><span class="btn-text-short">📝 交卷</span>
             </button>
 
-            <button type="button" class="ctrl-btn btn-next" data-action="next-question">
+            <button type="button" class="ctrl-btn btn-next btn-sheen" data-action="next-question">
               下一题 <kbd class="desktop-only-inline keycap-tag">K / 空格</kbd> <span class="arrow">→</span>
             </button>
           </div>
@@ -455,7 +458,7 @@
               </div>
             </div>
             <div class="side-exam-footer">
-              <button type="button" class="btn-primary btn-block" data-action="submit-exam">
+              <button type="button" class="btn-primary btn-block btn-sheen" data-action="submit-exam">
                 📝 立即交卷评分
               </button>
               <button type="button" class="btn-secondary btn-block" style="margin-top:8px;" data-action="open-drawer">
@@ -476,7 +479,7 @@
             <p>做题时做错的题目已自动收录在此，支持专项逐题攻坚复刷</p>
           </div>
           <div class="m-head-right">
-            <button id="btnStartMistakesTraining" type="button" class="btn-primary" data-action="start-mistakes-training">
+            <button id="btnStartMistakesTraining" type="button" class="btn-primary btn-sheen" data-action="start-mistakes-training">
               ⚡ 立即全部错题特训
             </button>
           </div>
@@ -734,7 +737,7 @@
 
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-action="close-exam-report">返回大厅</button>
-        <button type="button" class="btn-primary" data-action="review-exam">
+        <button type="button" class="btn-primary btn-sheen" data-action="review-exam">
           🔍 逐题复盘看解析
         </button>
       </div>
@@ -760,7 +763,7 @@
       <div class="drawer-body" id="drawerGridContainer"></div>
 
       <div class="drawer-footer">
-        <button id="drawerExamSubmitBtn" type="button" class="btn-block" data-action="submit-exam" style="display:none;">
+        <button id="drawerExamSubmitBtn" type="button" class="btn-block btn-sheen" data-action="submit-exam" style="display:none;">
           📝 立即交卷评分
         </button>
       </div>
@@ -819,7 +822,7 @@
             </div>
             <input type="password" id="loginPassword" class="form-control" placeholder="请输入密码" autocomplete="current-password" required>
           </div>
-          <button type="submit" id="btnLoginSubmit" class="btn-primary btn-block" style="margin-top:16px;">
+          <button type="submit" id="btnLoginSubmit" class="btn-primary btn-block btn-sheen" style="margin-top:16px;">
             立即登录并同步
           </button>
           <div class="auth-switch-tip">
@@ -840,7 +843,7 @@
             <label for="regPassword">设置密码</label>
             <input type="password" id="regPassword" class="form-control" placeholder="至少6位密码" autocomplete="new-password" required>
           </div>
-          <button type="submit" id="btnRegSubmit" class="btn-primary btn-block" style="margin-top:16px;">
+          <button type="submit" id="btnRegSubmit" class="btn-primary btn-block btn-sheen" style="margin-top:16px;">
             立即注册
           </button>
           <div class="auth-switch-tip">
@@ -864,7 +867,7 @@
             <label for="resetNewPassword">设置新密码</label>
             <input type="password" id="resetNewPassword" class="form-control" placeholder="至少6位新密码" required>
           </div>
-          <button type="submit" id="btnResetSubmit" class="btn-primary btn-block" style="margin-top:16px;">
+          <button type="submit" id="btnResetSubmit" class="btn-primary btn-block btn-sheen" style="margin-top:16px;">
             确认重置并自动登录
           </button>
           <div class="auth-switch-tip">
@@ -917,7 +920,7 @@
             <label for="adminTargetUsername">学员账号 / 用户名</label>
             <input type="text" id="adminTargetUsername" class="form-control" placeholder="需找回密码的学员账号" required>
           </div>
-          <button type="submit" id="btnAdminGenerate" class="btn-primary btn-block" style="margin-top:16px;">
+          <button type="submit" id="btnAdminGenerate" class="btn-primary btn-block btn-sheen" style="margin-top:16px;">
             ⚡ 生成 6 位重置验证码
           </button>
         </form>
@@ -952,7 +955,7 @@
           支持将当前题库进度导出为 <code>.json</code> 文件本地留存，或导入备份文件恢复本机进度（已登录云端时，导入记录将按最新时间戳智能合并）。
         </p>
         <div class="backup-actions-stack">
-          <button type="button" class="btn-primary btn-block" data-action="export-backup">
+          <button type="button" class="btn-primary btn-block btn-sheen" data-action="export-backup">
             📤 导出当前题库备份 (.json)
           </button>
           <button type="button" class="btn-secondary btn-block" data-action="import-backup-pick">
@@ -964,6 +967,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_15"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_16"></script>
 </body>
 </html>
