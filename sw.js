@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20271123_${VERSION}_17`;
+const ASSET_VER = `20271123_${VERSION}_20`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -31,7 +31,6 @@ const CORE_SHELL_ASSETS = [
   `./css/practice.css?v=${ASSET_VER}`,
   `./css/modals.css?v=${ASSET_VER}`,
   `./css/responsive.css?v=${ASSET_VER}`,
-  `./css/style.css?v=${ASSET_VER}`,
   `./js/main.js?v=${ASSET_VER}`,
   `./js/app.js?v=${ASSET_VER}`,
   './js/config.js',

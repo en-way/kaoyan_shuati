@@ -134,7 +134,9 @@ export function createCloudSyncMethods(getApp) {
           this.lastSyncTime = null;
           this.isNetworkWeak = false;
           this.renderAuthUI();
-          if (App && typeof App.loadOverview === 'function' && App.state && App.state.currentView === 'hub') {
+          if (App && typeof App.refreshActiveViewData === 'function') {
+            App.refreshActiveViewData();
+          } else if (App && typeof App.loadOverview === 'function' && App.state && App.state.currentView === 'hub') {
             App.loadOverview();
           }
           return;
@@ -149,7 +151,9 @@ export function createCloudSyncMethods(getApp) {
           }
           this.refreshBankSyncState(DB.currentBankId);
           this.renderAuthUI();
-          if (App && typeof App.loadOverview === 'function' && App.state && App.state.currentView === 'hub') {
+          if (App && typeof App.refreshActiveViewData === 'function') {
+            App.refreshActiveViewData();
+          } else if (App && typeof App.loadOverview === 'function' && App.state && App.state.currentView === 'hub') {
             App.loadOverview();
           }
         }

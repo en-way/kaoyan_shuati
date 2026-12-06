@@ -56,7 +56,7 @@ export const modalMethods = {
   },
 
   _animateCloseElement(el, onComplete = null) {
-    if (!el) return;
+    if (!el || el.classList.contains('is-closing')) return;
     if (typeof el._closeAnimCleanup === 'function') {
       el._closeAnimCleanup();
     }
@@ -450,7 +450,15 @@ export const modalMethods = {
       container = document.createElement('div');
       container.id = 'appToastContainer';
       container.className = 'app-toast-container';
+      container.setAttribute('role', 'status');
+      container.setAttribute('aria-live', 'polite');
       document.body.appendChild(container);
+    }
+    const containerExists = container.children && container.children.length >= 3;
+    if (containerExists) {
+      while (container.children.length >= 3) {
+        container.removeChild(container.firstElementChild || container.children[0]);
+      }
     }
     const toast = document.createElement('div');
     toast.className = `app-toast toast-${type}`;

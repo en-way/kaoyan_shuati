@@ -20,22 +20,22 @@
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_17">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_17">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_17">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_17">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_17">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_17">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_20">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
   <header class="app-header">
     <div class="header-left">
-      <div class="brand" data-action="navigate" data-view="hub">
+      <button type="button" class="brand" data-action="navigate" data-view="hub" title="返回题库大厅">
         <span id="brandYearBadge" class="brand-badge">2027</span>
         <span class="brand-title"><span class="desktop-only-inline">考研政治 </span>1000 题</span>
         <span class="brand-sub desktop-only">官方全解析版</span>
-      </div>
+      </button>
       <div id="breadcrumb" class="breadcrumb desktop-only">
         <span class="crumb-item" data-action="navigate" data-view="hub">题库大厅</span>
         <span class="crumb-sep">/</span>
@@ -97,11 +97,11 @@
             <span class="sync-icon">📥</span>
             <span>下载云端</span>
           </button>
-          <div class="user-badge" data-action="auth-toggle-menu">
+          <button id="userBadgeBtn" type="button" class="user-badge" data-action="auth-toggle-menu" aria-haspopup="menu" aria-expanded="false">
             <span class="user-avatar-dot"></span>
             <span id="userNicknameDisplay" class="user-nickname">考研学子</span>
             <span class="user-arrow">▾</span>
-          </div>
+          </button>
           <div id="userDropdownMenu" class="user-dropdown-menu" style="display:none;">
             <div class="user-menu-header">
               <div class="user-menu-identity">
@@ -818,7 +818,7 @@
           <div class="form-group">
             <div class="label-row">
               <label for="loginPassword">密码</label>
-              <a href="javascript:void(0)" class="link-sub" data-action="auth-tab" data-tab="reset">忘记密码？</a>
+              <button type="button" class="link-sub" data-action="auth-tab" data-tab="reset">忘记密码？</button>
             </div>
             <input type="password" id="loginPassword" class="form-control" placeholder="请输入密码" autocomplete="current-password" required>
           </div>
@@ -826,7 +826,7 @@
             立即登录并同步
           </button>
           <div class="auth-switch-tip">
-            还没有账号？<a href="javascript:void(0)" data-action="auth-tab" data-tab="register">免费注册</a>
+            还没有账号？<button type="button" class="link-inline-btn" data-action="auth-tab" data-tab="register">免费注册</button>
           </div>
         </form>
 
@@ -847,7 +847,7 @@
             立即注册
           </button>
           <div class="auth-switch-tip">
-            已有账号？<a href="javascript:void(0)" data-action="auth-tab" data-tab="login">返回登录</a>
+            已有账号？<button type="button" class="link-inline-btn" data-action="auth-tab" data-tab="login">返回登录</button>
           </div>
         </form>
 
@@ -871,15 +871,15 @@
             确认重置并自动登录
           </button>
           <div class="auth-switch-tip">
-            想起密码了？<a href="javascript:void(0)" data-action="auth-tab" data-tab="login">返回登录</a>
+            想起密码了？<button type="button" class="link-inline-btn" data-action="auth-tab" data-tab="login">返回登录</button>
           </div>
         </form>
       </div>
 
       <div class="modal-footer auth-footer">
-        <a href="javascript:void(0)" class="link-admin-secret" data-action="admin-open">
+        <button type="button" class="link-admin-secret" data-action="admin-open">
           🔑 管理员通道
-        </a>
+        </button>
       </div>
     </div>
   </div>
@@ -907,8 +907,8 @@
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <label for="adminSecretKey" style="margin-bottom:0;">管理员密钥 (ADMIN_SECRET)</label>
               <div style="font-size:12px; display:flex; gap:8px;">
-                <a href="javascript:void(0)" data-action="admin-verify" style="color:var(--accent-blue); text-decoration:none;">🔍 测试密钥</a>
-                <a href="javascript:void(0)" data-action="admin-clear-secret" id="adminClearSecretLink" style="color:var(--text-muted); text-decoration:none; display:none;">清除记忆</a>
+                <button type="button" class="link-inline-btn link-inline-blue" data-action="admin-verify">🔍 测试密钥</button>
+                <button type="button" class="link-inline-btn link-inline-muted" data-action="admin-clear-secret" id="adminClearSecretLink" style="display:none;">清除记忆</button>
               </div>
             </div>
             <input type="password" id="adminSecretKey" class="form-control" placeholder="在 Cloudflare 后台设置的 ADMIN_SECRET" required>
@@ -967,6 +967,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_17"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_20"></script>
 </body>
 </html>

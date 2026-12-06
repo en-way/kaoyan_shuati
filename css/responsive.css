@@ -315,8 +315,8 @@
     right: calc(50% - 22px);
     min-width: 16px;
     line-height: 1.1;
-    background: var(--accent-coral);
-    color: #fff;
+    background: var(--btn-solid-coral-bg);
+    color: #ffffff;
     font-size: 9px;
     font-weight: 800;
     padding: 1px 5px;
@@ -400,6 +400,11 @@
     cursor: pointer;
     text-align: left;
     color: var(--text-primary);
+    transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  }
+
+  .sheet-btn:active {
+    transform: scale(0.98);
   }
 
   .sheet-btn-icon {

@@ -118,6 +118,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
     assert.equal(/\bon(click|submit|change)=/i.test(html), false, 'index.html 不应存在内联 onclick/onsubmit/onchange');
+    assert.equal(/href\s*=\s*["']javascript:/i.test(html), false, 'index.html 不应使用违反严格 CSP 的 href="javascript:..."');
 
     const jsDirs = ['js', 'js/core', 'js/state', 'js/ui'];
     for (const dir of jsDirs) {
@@ -222,6 +223,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(/user-scalable=no|maximum-scale=1/i.test(html), false, '禁止限制用户缩放 viewport');
     assert.equal(html.includes('questionMoreModal'), false, '已移除死代码弹窗 #questionMoreModal');
     assert.match(html, /id="authModal"[^>]*role="dialog"[^>]*aria-modal="true"/);
+    assert.match(html, /<button[^>]*class="brand"/);
+    assert.match(html, /<button[^>]*id="userBadgeBtn"[^>]*aria-expanded="false"/);
     assert.match(html, /label\s+for="loginUsername"/);
     assert.match(html, /id="mobileAppTipBox"/);
 
@@ -233,6 +236,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(baseCss, /\.progress-shimmer/);
     assert.match(baseCss, /\.stagger-item\s*\{[\s\S]*260ms[\s\S]*backwards/);
     assert.match(baseCss, /@media\s*\(hover:\s*none\)/);
+    assert.match(baseCss, /:focus-visible/);
+    assert.match(baseCss, /\.badge-count\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
     assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*top:\s*calc\(70px\s*\+\s*env\(safe-area-inset-top/);
     assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn/);
 
@@ -245,11 +250,17 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
     assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[\s\S]*position:\s*static/);
+    assert.match(respCss, /\.m-badge-count\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
     assert.match(respCss, /slide-down-sheet\s+160ms/);
     assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
 
+    const practiceCss = fs.readFileSync(path.resolve('css/practice.css'), 'utf8');
+    assert.match(practiceCss, /\.is-correct-std\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-green-bg\)/);
+    assert.match(practiceCss, /\.is-wrong-selected\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
+
     const modalsCss = fs.readFileSync(path.resolve('css/modals.css'), 'utf8');
     assert.match(modalsCss, /#confirmDialogModal\s*\{[\s\S]*z-index:\s*1100/);
+    assert.match(modalsCss, /\.btn-danger\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
     assert.match(modalsCss, /\.modal-backdrop\.is-closing/);
     assert.match(modalsCss, /animation:\s*modal-out\s+160ms/);
     assert.equal(/\.modal-backdrop\s*\{[^}]*backdrop-filter/i.test(modalsCss), false, '遮罩不应使用高开销 backdrop-filter');
@@ -286,6 +297,10 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(respCss, /\.practice-toolbar\s+\.btn-mode-pill[\s\S]*?white-space:\s*nowrap/);
     const authUiSrc = fs.readFileSync(path.resolve('js/core/auth-ui.js'), 'utf8');
     assert.match(authUiSrc, /setAttribute\(\s*['"]aria-selected['"]/);
+    assert.match(authUiSrc, /refreshActiveViewData/);
+    assert.match(modalsSrc, /el\.classList\.contains\(['"]is-closing['"]\)/);
+    assert.match(modalsSrc, /aria-live['"],\s*['"]polite['"]/);
+    assert.match(swContent.includes('style.css') ? 'BAD' : 'OK', /^OK$/, 'sw.js 不应再预缓存未使用的 css/style.css');
     assert.match(ci, /sha256[\s\S]*data\/questions\.json[\s\S]*data\/banks\/2027_1000\.json/);
 
     const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
@@ -410,6 +425,122 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       misApp.markMistakeMastered(q1.id);
       assert.equal(misApp.state.filterChapter, '');
       assert.equal(misApp.state.filterPart, '');
+
+      // 4. refreshActiveViewData 跨视图刷新：mistakes 调 loadMistakes；practice(非模考) 原地重载当前题号；startPractice 清空残留 examDraftAnswers
+      let overviewCalls = 0;
+      let mistakesCalls = 0;
+      let restartArgs = null;
+      const syncViewApp = {
+        ...viewMethods,
+        state: {
+          currentView: 'mistakes',
+          currentPart: q1.part,
+          currentChapter: q1.chapter,
+          currentType: '',
+          practiceMode: 'instant',
+          questions: [{ id: q1.id }],
+          currentIndex: 0
+        },
+        loadOverview() { overviewCalls++; },
+        loadMistakes() { mistakesCalls++; },
+        startPractice(...args) { restartArgs = args; }
+      };
+      syncViewApp.refreshActiveViewData();
+      assert.equal(overviewCalls, 1);
+      assert.equal(mistakesCalls, 1);
+
+      syncViewApp.state.currentView = 'practice';
+      syncViewApp.refreshActiveViewData();
+      assert.equal(overviewCalls, 2);
+      assert.deepEqual(restartArgs, [q1.part, q1.chapter, '', 'instant', q1.id]);
+
+      // 5. startPractice 切离模考模式时必须清空遗留 examDraftAnswers
+      const draftApp = {
+        ...viewMethods,
+        state: {
+          currentPart: '',
+          currentChapter: '',
+          currentType: '',
+          practiceMode: 'exam',
+          questions: [],
+          currentIndex: 0,
+          examDraftAnswers: { [q1.id]: { selected: ['B'] } }
+        },
+        updateBreadcrumb() {},
+        navigateTo() {},
+        updateModePillsUI() {},
+        renderQuestion() {},
+        animateCard() {}
+      };
+      draftApp.startPractice(q1.part, q1.chapter, '', 'instant');
+      assert.deepEqual(draftApp.state.examDraftAnswers, {});
+
+      // 6. refreshActiveViewData 在 mistakes_only 模式遇 0 错题时应自动跳转至 mistakes 视图
+      DB.mistakeAction(q1.id, 'master');
+      let redirectedTo = null;
+      const emptyMistakesPracticeApp = {
+        ...viewMethods,
+        state: {
+          currentView: 'practice',
+          currentPart: q1.part,
+          currentChapter: q1.chapter,
+          currentType: '',
+          practiceMode: 'mistakes_only',
+          questions: [{ id: q1.id }],
+          currentIndex: 0
+        },
+        loadOverview() {},
+        startPractice() { throw new Error('0 错题时不应重建空练习流'); },
+        navigateTo(view) { redirectedTo = view; }
+      };
+      emptyMistakesPracticeApp.refreshActiveViewData();
+      assert.equal(redirectedTo, 'mistakes');
+
+      // 7. retrySingleMistake 应清空旧 examDraftAnswers、跳过二次 renderQuestion 且保留「错题精练」面包屑
+      const breadLogs = [];
+      let navOpts = null;
+      let retryAnim = null;
+      let retryRenderCount = 0;
+      const retryApp = {
+        ...viewMethods,
+        state: {
+          currentPart: '',
+          currentChapter: '',
+          currentType: '',
+          practiceMode: 'exam',
+          currentIndex: 0,
+          questions: [],
+          examDraftAnswers: { stale: { selected: ['A'] } }
+        },
+        navigateTo(_view, opts) { navOpts = opts; },
+        updateBreadcrumb(txt) { breadLogs.push(txt); },
+        updateModePillsUI() {},
+        renderQuestion() { retryRenderCount++; },
+        animateCard(dir) { retryAnim = dir; }
+      };
+      retryApp.retrySingleMistake(q1.id);
+      assert.deepEqual(retryApp.state.examDraftAnswers, {});
+      assert.deepEqual(navOpts, { skipRender: true });
+      assert.equal(retryRenderCount, 1);
+      assert.equal(retryAnim, 'left');
+      assert.match(breadLogs[breadLogs.length - 1], /错题精练$/);
+
+      // 8. resetChapter 在全科 mistakes_only 缓存态下也应清空过期题目列表
+      const resetApp = {
+        ...viewMethods,
+        state: {
+          currentPart: '',
+          currentChapter: '',
+          practiceMode: 'mistakes_only',
+          questions: [{ id: q1.id }],
+          currentIndex: 0
+        },
+        showConfirm: async () => true,
+        loadOverview() {},
+        showToast() {}
+      };
+      await resetApp.resetChapter(q1.part, q1.chapter);
+      assert.deepEqual(resetApp.state.questions, []);
     } finally {
       globalThis.document = origDocument;
       DB.questionsData = origQuestionsData;

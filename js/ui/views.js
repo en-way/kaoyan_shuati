@@ -3,6 +3,7 @@
  * 聚合 hub-view、practice-view、practice-controls、explanation-renderer、mistakes-view，
  * 并在 document 级统一代理所有静态/动态交互事件 (data-action / data-submit-action)，彻底消除内联 onclick/onsubmit。
  */
+import { DB } from '../state/store.js';
 import { explanationMethods } from './explanation-renderer.js';
 import { hubViewMethods } from './hub-view.js';
 import { practiceViewMethods } from './practice-view.js';
@@ -20,6 +21,48 @@ export const viewMethods = {
     const closeMenu = actionEl.getAttribute('data-close-menu');
     if (closeMenu === 'more') this.closeMoreMenu();
     else if (closeMenu === 'user' && this.auth) this.auth.closeUserMenu();
+  },
+
+  /**
+   * 账号登录/注册/改密或跨标签状态变更后，按当前停留视图无感就地同步展示状态
+   */
+  refreshActiveViewData() {
+    if (typeof this.loadOverview === 'function') {
+      this.loadOverview();
+    }
+    const curView = this.state && this.state.currentView;
+    if (curView === 'mistakes' && typeof this.loadMistakes === 'function') {
+      this.loadMistakes();
+      return;
+    }
+    if (
+      curView === 'practice'
+      && this.state
+      && (this.state.currentPart || this.state.practiceMode === 'mistakes_only')
+      && this.state.practiceMode !== 'exam'
+      && this.state.practiceMode !== 'exam_review'
+      && typeof this.startPractice === 'function'
+    ) {
+      if (
+        this.state.practiceMode === 'mistakes_only'
+        && DB.getMistakes(this.state.currentPart || '', this.state.currentChapter || '').count === 0
+      ) {
+        this.state.questions = [];
+        this.state.currentIndex = 0;
+        if (typeof this.navigateTo === 'function') {
+          this.navigateTo('mistakes');
+        }
+        return;
+      }
+      const curQ = typeof this.getCurrentQuestion === 'function' ? this.getCurrentQuestion() : null;
+      this.startPractice(
+        this.state.currentPart,
+        this.state.currentChapter,
+        this.state.currentType,
+        this.state.practiceMode,
+        curQ ? curQ.id : null
+      );
+    }
   },
 
   /**

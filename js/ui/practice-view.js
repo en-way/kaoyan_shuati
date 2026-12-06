@@ -15,9 +15,7 @@ export const practiceViewMethods = {
     this.state.explanationVisible = true;
     this.state.manualPeek = false;
     this.state.isSingleMistakeRetry = false;
-    if (mode === 'exam') {
-      this.state.examDraftAnswers = {};
-    }
+    this.state.examDraftAnswers = {};
 
     const shortSub = part ? this.getSubjectShortName(part) : '全科错题';
     const chTitle = chapter || (mode === 'mistakes_only' ? '专项特训' : '全部章节');
@@ -51,7 +49,7 @@ export const practiceViewMethods = {
       this.state.currentIndex = 0;
     }
 
-    this.navigateTo('practice');
+    this.navigateTo('practice', { skipRender: true });
     this.updateModePillsUI();
     this.renderQuestion();
     this.animateCard('left');
@@ -241,6 +239,16 @@ export const practiceViewMethods = {
     const mode = this.state.practiceMode;
     const optionsContainer = document.getElementById('qOptions');
     const stdAns = q.answer || '';
+    const activeEl = (typeof document !== 'undefined') ? document.activeElement : null;
+    const prevFocusedKey = (
+      activeEl
+      && activeEl.classList
+      && activeEl.classList.contains('option-item')
+      && optionsContainer
+      && typeof optionsContainer.contains === 'function'
+      && optionsContainer.contains(activeEl)
+      && typeof activeEl.getAttribute === 'function'
+    ) ? activeEl.getAttribute('data-key') : null;
 
     optionsContainer.innerHTML = q.options.map(opt => {
       const isSelected = this.state.selectedOptions.includes(opt.key);
@@ -269,6 +277,14 @@ export const practiceViewMethods = {
         </div>
       `;
     }).join('');
+
+    if (prevFocusedKey && typeof optionsContainer.querySelector === 'function') {
+      const safeKeySel = String(prevFocusedKey).replace(/["\\]/g, '\\$&');
+      const refocusTarget = optionsContainer.querySelector(`.option-item[data-key="${safeKeySel}"]`);
+      if (refocusTarget && typeof refocusTarget.focus === 'function') {
+        try { refocusTarget.focus({ preventScroll: true }); } catch (_) { try { refocusTarget.focus(); } catch (__) {} }
+      }
+    }
 
     const multiBar = document.getElementById('multiSubmitBar');
     if (q.type === '多项选择题' && (mode === 'instant' || mode === 'mistakes_only') && !this.state.isEvaluated) {
@@ -618,7 +634,7 @@ export const practiceViewMethods = {
       this.state.currentIndex = 0;
       const shortSub = this.getSubjectShortName(snap.part);
       this.updateBreadcrumb(`${shortSub} · ${snap.chapter} (复盘)`);
-      this.navigateTo('practice');
+      this.navigateTo('practice', { skipRender: true });
       this.updateModePillsUI();
       this.renderQuestion();
       this.animateCard('left');

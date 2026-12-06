@@ -159,14 +159,19 @@ export function createAuthUiMethods(getApp) {
     toggleUserMenu(e) {
       if (e) e.stopPropagation();
       const menu = document.getElementById('userDropdownMenu');
+      const badgeBtn = document.getElementById('userBadgeBtn');
       if (menu) {
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        const nextOpen = menu.style.display === 'none';
+        menu.style.display = nextOpen ? 'block' : 'none';
+        if (badgeBtn) badgeBtn.setAttribute('aria-expanded', String(nextOpen));
       }
     },
 
     closeUserMenu() {
       const menu = document.getElementById('userDropdownMenu');
+      const badgeBtn = document.getElementById('userBadgeBtn');
       if (menu) menu.style.display = 'none';
+      if (badgeBtn) badgeBtn.setAttribute('aria-expanded', 'false');
     },
 
     openAuthModal(tab = 'login') {
@@ -281,7 +286,11 @@ export function createAuthUiMethods(getApp) {
         }
 
         this.renderAuthUI();
-        App.loadOverview();
+        if (App && typeof App.refreshActiveViewData === 'function') {
+          App.refreshActiveViewData();
+        } else {
+          App.loadOverview();
+        }
         if (downloadOk) {
           App.showToast(`👋 欢迎回来，${data.user.nickname || data.user.username}！已载入您的云端学习进度`, 'success', 3600);
         } else {
@@ -343,7 +352,11 @@ export function createAuthUiMethods(getApp) {
         this.isDirty = false;
         this.isNetworkWeak = false;
         this.updateSyncUI();
-        App.loadOverview();
+        if (App && typeof App.refreshActiveViewData === 'function') {
+          App.refreshActiveViewData();
+        } else {
+          App.loadOverview();
+        }
         App.showToast('🎉 注册成功！已自动登录，新账号初始进度为 0，开始刷题吧！', 'success', 3600);
       } catch (err) {
         this.showNotice(err.message, 'error');
@@ -405,7 +418,11 @@ export function createAuthUiMethods(getApp) {
         }
 
         this.renderAuthUI();
-        App.loadOverview();
+        if (App && typeof App.refreshActiveViewData === 'function') {
+          App.refreshActiveViewData();
+        } else {
+          App.loadOverview();
+        }
         if (downloadOk) {
           App.showToast('✅ 密码重置成功！已自动登录并载入云端学习记录', 'success', 3600);
         } else {

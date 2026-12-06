@@ -121,7 +121,8 @@ export const hubViewMethods = {
     }
   },
 
-  navigateTo(viewName) {
+  navigateTo(viewName, options = {}) {
+    const { skipRender = false } = options || {};
     if (viewName !== 'practice' && this.state.questionTimerTimer) {
       clearInterval(this.state.questionTimerTimer);
       this.state.questionTimerTimer = null;
@@ -156,13 +157,14 @@ export const hubViewMethods = {
       document.getElementById('navPracticeBtn').classList.add('active');
       const mBtn = document.getElementById('mNavPracticeBtn');
       if (mBtn) mBtn.classList.add('active');
-      if (!this.state.questions.length) {
+      if (!this.state.questions.length && !skipRender) {
         const firstSub = (this.state.overview && this.state.overview.subjects && this.state.overview.subjects[0]);
         const defaultPart = firstSub ? firstSub.name : '第一部分 马克思主义基本原理';
         const defaultCh = (firstSub && firstSub.chapters && firstSub.chapters[0]) ? firstSub.chapters[0].name : '导论';
         this.startPractice(defaultPart, defaultCh, '', 'instant');
         return;
-      } else {
+      }
+      if (!skipRender) {
         const currentQ = this.getCurrentQuestion();
         if (currentQ) {
           const shortSub = this.getSubjectShortName(currentQ.part);
@@ -305,7 +307,7 @@ export const hubViewMethods = {
     if (!confirmed) return;
 
     DB.resetChapter(part, chapter);
-    if (this.state.currentPart === part && this.state.currentChapter === chapter) {
+    if ((this.state.currentPart === part && this.state.currentChapter === chapter) || this.state.practiceMode === 'mistakes_only') {
       this.state.questions = [];
       this.state.currentIndex = 0;
     }

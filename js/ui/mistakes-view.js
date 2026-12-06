@@ -219,9 +219,7 @@ export const mistakesViewMethods = {
     this.state.explanationVisible = true;
     this.state.manualPeek = false;
     this.state.isSingleMistakeRetry = true;
-
-    const shortSub = this.getSubjectShortName(q.part);
-    this.updateBreadcrumb(`${shortSub} · 错题精练`);
+    this.state.examDraftAnswers = {};
 
     const savedAns = (DB.getUserData && DB.getUserData().answers) ? DB.getUserData().answers[q.id] : null;
     const qCopy = {
@@ -234,8 +232,12 @@ export const mistakesViewMethods = {
     };
     this.state.questions = [qCopy];
 
-    this.navigateTo('practice');
+    const shortSub = this.getSubjectShortName(q.part);
+    this.navigateTo('practice', { skipRender: true });
+    this.updateBreadcrumb(`${shortSub} · 错题精练`);
     this.updateModePillsUI();
+    this.renderQuestion();
+    this.animateCard('left');
   },
 
   markMistakeMastered(qid) {

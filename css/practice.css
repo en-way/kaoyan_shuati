@@ -537,10 +537,10 @@
 }
 
 .option-item.is-correct-std .option-key-badge {
-  background: var(--success) !important;
+  background: var(--btn-solid-green-bg) !important;
   color: #ffffff !important;
-  border-color: var(--success) !important;
-  border-bottom-color: var(--success) !important;
+  border-color: var(--btn-solid-green-bg) !important;
+  border-bottom-color: var(--btn-solid-green-bg) !important;
 }
 
 .option-item.is-wrong-selected {
@@ -553,10 +553,10 @@
 }
 
 .option-item.is-wrong-selected .option-key-badge {
-  background: var(--danger) !important;
+  background: var(--btn-solid-coral-bg) !important;
   color: #ffffff !important;
-  border-color: var(--danger) !important;
-  border-bottom-color: var(--danger) !important;
+  border-color: var(--btn-solid-coral-bg) !important;
+  border-bottom-color: var(--btn-solid-coral-bg) !important;
 }
 
 /* Multi submit bar */
