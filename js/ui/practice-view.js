@@ -4,6 +4,7 @@
  */
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
+import { triggerOneShotClass, syncSlidingPill, animateScoreRing, isMotionReduced } from './motion.js';
 
 export const practiceViewMethods = {
   // ================== VIEW 2: PRACTICE STREAM ==================
@@ -79,6 +80,10 @@ export const practiceViewMethods = {
     if (btnInstant) btnInstant.classList.toggle('active', mode === 'instant');
     if (btnExam) btnExam.classList.toggle('active', mode === 'exam');
     if (btnRecite) btnRecite.classList.toggle('active', mode === 'recite');
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      const modeGroup = document.querySelector('.mode-switch-group');
+      if (modeGroup) syncSlidingPill(modeGroup, '.btn-mode-pill.active');
+    }
 
     const mIcon = document.getElementById('mModePillIcon');
     const mText = document.getElementById('mModePillText');
@@ -130,8 +135,12 @@ export const practiceViewMethods = {
     if (progBar) {
       const totalLen = Array.isArray(this.state.questions) ? this.state.questions.length : 0;
       const pct = (q && totalLen > 0) ? Math.round(((this.state.currentIndex + 1) / totalLen) * 100) : 0;
-      progBar.style.width = `${pct}%`;
-      progBar.classList.toggle('progress-shimmer', pct > 0 && pct < 100);
+      if (progBar.style && typeof progBar.style.setProperty === 'function') {
+        progBar.style.setProperty('--progress', (pct / 100).toFixed(4));
+      }
+      if (progBar.classList) {
+        progBar.classList.toggle('progress-shimmer', pct > 0 && pct < 100);
+      }
     }
     if (!q) {
       if (card) {
@@ -250,6 +259,9 @@ export const practiceViewMethods = {
       && typeof activeEl.getAttribute === 'function'
     ) ? activeEl.getAttribute('data-key') : null;
 
+    if (optionsContainer && optionsContainer.dataset) {
+      optionsContainer.dataset.qid = String(q.id || '');
+    }
     optionsContainer.innerHTML = q.options.map(opt => {
       const isSelected = this.state.selectedOptions.includes(opt.key);
       let extraClass = isSelected ? 'selected' : '';
@@ -286,15 +298,107 @@ export const practiceViewMethods = {
       }
     }
 
-    const multiBar = document.getElementById('multiSubmitBar');
-    if (q.type === '多项选择题' && (mode === 'instant' || mode === 'mistakes_only') && !this.state.isEvaluated) {
-      multiBar.style.display = 'flex';
-    } else {
-      multiBar.style.display = 'none';
-    }
+    const shouldShowMultiBar = q.type === '多项选择题'
+      && (mode === 'instant' || mode === 'mistakes_only')
+      && !this.state.isEvaluated;
+    this._setMultiSubmitBarVisible(shouldShowMultiBar, true);
 
     this.renderExplanationPanel(q);
     this.resetQuestionTimer();
+  },
+
+  _setMultiSubmitBarVisible(visible, immediate = false) {
+    const multiBar = document.getElementById('multiSubmitBar');
+    if (!multiBar) return;
+    if (multiBar._collapseTimer) {
+      clearTimeout(multiBar._collapseTimer);
+      multiBar._collapseTimer = null;
+    }
+    if (visible) {
+      if (multiBar.classList) multiBar.classList.remove('is-collapsing');
+      multiBar.style.display = 'flex';
+      return;
+    }
+    if (immediate || multiBar.style.display === 'none' || isMotionReduced() || typeof setTimeout !== 'function') {
+      if (multiBar.classList) multiBar.classList.remove('is-collapsing');
+      multiBar.style.display = 'none';
+      return;
+    }
+    if (multiBar.classList) multiBar.classList.add('is-collapsing');
+    multiBar._collapseTimer = setTimeout(() => {
+      multiBar._collapseTimer = null;
+      if (multiBar.classList) multiBar.classList.remove('is-collapsing');
+      multiBar.style.display = 'none';
+    }, 135);
+  },
+
+  /**
+   * 选项点击与判题时的 DOM 就地增量更新（不销毁 #qOptions.innerHTML，保留焦点与 120Hz 过渡微动效）
+   */
+  _syncOptionStates(q, justEvaluated = false, clickedKey = null) {
+    const optionsContainer = document.getElementById('qOptions');
+    const canPatchInPlace = Boolean(
+      q
+      && optionsContainer
+      && optionsContainer.dataset
+      && optionsContainer.dataset.qid === String(q.id || '')
+      && typeof optionsContainer.querySelectorAll === 'function'
+    );
+    const optionEls = canPatchInPlace
+      ? Array.from(optionsContainer.querySelectorAll('.option-item'))
+      : [];
+
+    if (!canPatchInPlace || !Array.isArray(q.options) || optionEls.length !== q.options.length) {
+      this.renderQuestion(Boolean(justEvaluated));
+      return;
+    }
+
+    const mode = this.state.practiceMode;
+    const stdAns = q.answer || '';
+
+    optionEls.forEach((optEl) => {
+      const optKey = typeof optEl.getAttribute === 'function' ? optEl.getAttribute('data-key') : '';
+      const isSelected = this.state.selectedOptions.includes(optKey);
+
+      if (typeof optEl.setAttribute === 'function') {
+        optEl.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+      }
+      if (!optEl.classList) return;
+
+      optEl.classList.toggle('selected', isSelected);
+
+      let isCorrectStd = false;
+      let isWrongSelected = false;
+      if (mode === 'recite') {
+        isCorrectStd = stdAns.includes(optKey);
+      } else if ((mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') && this.state.isEvaluated) {
+        if (stdAns.includes(optKey)) {
+          isCorrectStd = true;
+        } else if (isSelected) {
+          isWrongSelected = true;
+        }
+      }
+
+      optEl.classList.toggle('is-correct-std', isCorrectStd);
+      optEl.classList.toggle('is-wrong-selected', isWrongSelected);
+
+      if (justEvaluated && (isCorrectStd || isWrongSelected)) {
+        triggerOneShotClass(optEl, 'just-evaluated', 420);
+      } else {
+        optEl.classList.remove('just-evaluated');
+      }
+
+      if (!justEvaluated && clickedKey && optKey === clickedKey && isSelected) {
+        triggerOneShotClass(optEl, 'is-just-selected', 260);
+      }
+    });
+
+    const shouldShowMultiBar = q.type === '多项选择题'
+      && (mode === 'instant' || mode === 'mistakes_only')
+      && !this.state.isEvaluated;
+    this._setMultiSubmitBarVisible(shouldShowMultiBar, false);
+
+    this.renderExplanationPanel(q);
   },
 
   // ================== ANSWERING INTERACTIONS ==================
@@ -317,7 +421,7 @@ export const practiceViewMethods = {
           time_spent: this.state.questionSeconds,
           is_flagged: this.state.isFlagged
         };
-        this.renderQuestion();
+        this._syncOptionStates(q, false, key);
       } else if (mode === 'instant' || mode === 'mistakes_only') {
         this.submitAnswerNow(true);
       }
@@ -338,7 +442,7 @@ export const practiceViewMethods = {
           is_flagged: this.state.isFlagged
         };
       }
-      this.renderQuestion();
+      this._syncOptionStates(q, false, key);
     }
   },
 
@@ -376,7 +480,7 @@ export const practiceViewMethods = {
         this.updateMistakeBadges();
       }
     }
-    this.renderQuestion(Boolean(evalNow));
+    this._syncOptionStates(q, Boolean(evalNow), null);
     if (evalNow && typeof window !== 'undefined' && window.innerWidth <= 768 && typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         const panel = document.getElementById('explanationPanel');
@@ -399,10 +503,7 @@ export const practiceViewMethods = {
       card._slideEndCleanup = null;
     }
     card.classList.remove('anim-slide-left', 'anim-slide-right');
-    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
-    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (motionOff || reducedMotion) return;
+    if (isMotionReduced()) return;
 
     const animClass = direction === 'left' ? 'anim-slide-left' : 'anim-slide-right';
     const triggerSlide = () => {
@@ -525,6 +626,10 @@ export const practiceViewMethods = {
     const sideFlagIcon = document.getElementById('sideFlagIcon');
     if (sideFlagIcon) sideFlagIcon.textContent = this.state.isFlagged ? '★' : '☆';
 
+    triggerOneShotClass(flagIcon, 'flag-icon-pop', 280);
+    triggerOneShotClass(mFlagIcon, 'flag-icon-pop', 280);
+    triggerOneShotClass(sideFlagIcon, 'flag-icon-pop', 280);
+
     this.updateDrawerIfOpen();
   },
 
@@ -608,6 +713,8 @@ export const practiceViewMethods = {
 
     this.closeDrawer();
     this.openModal('examReportModal');
+    const ringEl = document.getElementById('examReportRingProgress');
+    animateScoreRing(ringEl, accEl, data.score_rate);
   },
 
   closeExamReportModal(event) {

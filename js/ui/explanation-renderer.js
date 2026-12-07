@@ -2,6 +2,7 @@
  * 解析面板共享渲染层 (js/ui/explanation-renderer.js)
  * 消除移动端/单栏内嵌解析卡片 (#explanationPanel) 与桌面端右侧粘性解析面板 (#desktopSidePanel) 的重复渲染逻辑。
  */
+import { triggerOneShotClass, isMotionReduced } from './motion.js';
 
 /**
  * 计算当前状态下是否应展示答案与解析
@@ -59,9 +60,25 @@ export const explanationMethods = {
     const isVisible = computeExplanationVisibility(this.state);
 
     if (panel) {
+      if (panel._collapseTimer) {
+        clearTimeout(panel._collapseTimer);
+        panel._collapseTimer = null;
+      }
       if (!isVisible || !q) {
-        panel.style.display = 'none';
+        const isCurrentlyShown = panel.style.display && panel.style.display !== 'none';
+        if (isCurrentlyShown && !isMotionReduced() && typeof setTimeout === 'function' && panel.classList) {
+          panel.classList.add('is-collapsing');
+          panel._collapseTimer = setTimeout(() => {
+            panel._collapseTimer = null;
+            panel.classList.remove('is-collapsing');
+            panel.style.display = 'none';
+          }, 135);
+        } else {
+          if (panel.classList) panel.classList.remove('is-collapsing');
+          panel.style.display = 'none';
+        }
       } else {
+        if (panel.classList) panel.classList.remove('is-collapsing');
         panel.style.display = 'flex';
         populateExplanationFields(q, {
           ansId: 'explAnswerVal',
@@ -122,7 +139,15 @@ export const explanationMethods = {
     if (isVisible) {
       if (placeholder) placeholder.style.display = 'none';
       if (active) {
+        const wasVisible = active.style.display === 'flex';
+        const prevQid = active.dataset ? active.dataset.lastQid : '';
+        const nextQid = String(q.id || '');
         active.style.display = 'flex';
+        if (active.dataset) active.dataset.lastQid = nextQid;
+        if (wasVisible && prevQid && prevQid !== nextQid && typeof active.querySelector === 'function') {
+          const scrollBody = active.querySelector('.side-expl-scroll-body');
+          if (scrollBody) triggerOneShotClass(scrollBody, 'is-refreshing', 180);
+        }
         populateExplanationFields(q, {
           ansId: 'sideExplAnswerVal',
           srcWrapId: 'sideExplSourceWrap',

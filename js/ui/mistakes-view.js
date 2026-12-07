@@ -4,15 +4,24 @@
  */
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
+import { triggerOneShotClass, runListFlip, isMotionReduced } from './motion.js';
 
 export const mistakesViewMethods = {
   // ================== VIEW 3: MISTAKES VAULT ==================
   updateMistakeBadges(count = null) {
     const total = (count !== null && count !== undefined) ? count : DB.getMistakes('', '').count;
+    const changed = typeof this._lastMistakeBadgeCount === 'number' && this._lastMistakeBadgeCount !== total;
+    this._lastMistakeBadgeCount = total;
     const globalBadge = document.getElementById('globalMistakeBadge');
-    if (globalBadge) globalBadge.textContent = total;
+    if (globalBadge) {
+      globalBadge.textContent = total;
+      if (changed) triggerOneShotClass(globalBadge, 'is-bumping', 260);
+    }
     const mGlobalBadge = document.getElementById('mGlobalMistakeBadge');
-    if (mGlobalBadge) mGlobalBadge.textContent = total;
+    if (mGlobalBadge) {
+      mGlobalBadge.textContent = total;
+      if (changed) triggerOneShotClass(mGlobalBadge, 'is-bumping', 260);
+    }
   },
 
   loadMistakes() {
@@ -241,32 +250,62 @@ export const mistakesViewMethods = {
   },
 
   markMistakeMastered(qid) {
-    const commitMaster = () => {
+    const commitMaster = (removedCard = null) => {
       DB.mistakeAction(qid, 'master');
+      let filtersReset = false;
       if (this.state.filterChapter && DB.getMistakes(this.state.filterPart, this.state.filterChapter).count === 0) {
         this.state.filterChapter = '';
+        filtersReset = true;
       }
       if (this.state.filterPart && DB.getMistakes(this.state.filterPart, '').count === 0) {
         this.state.filterPart = '';
         this.state.filterChapter = '';
+        filtersReset = true;
       }
+
+      const container = typeof document !== 'undefined' ? document.getElementById('mistakesListContainer') : null;
+      const latestData = DB.getMistakes(this.state.filterPart, this.state.filterChapter);
+      const canFlipRemove = Boolean(
+        !filtersReset
+        && removedCard
+        && container
+        && removedCard.parentNode === container
+        && latestData.count > 0
+      );
+
+      if (canFlipRemove) {
+        this.state.mistakesList = latestData.mistakes || [];
+        const totalMistakesCount = DB.getMistakes('', '').count;
+        const mCountEl = document.getElementById('mMistakesCountText');
+        if (mCountEl) mCountEl.textContent = `共 ${latestData.count} 道待攻克错题`;
+
+        runListFlip(container, '.mistake-card-item', () => {
+          if (removedCard.parentNode === container) {
+            container.removeChild(removedCard);
+          }
+        });
+
+        this.updateMistakeBadges(totalMistakesCount);
+        this.populateMistakeFilters();
+        this.loadOverview();
+        return;
+      }
+
       this.loadMistakes();
       this.loadOverview();
     };
+
     const safeSelectorVal = String(qid || '').replace(/["\\]/g, '\\$&');
     const card = typeof document !== 'undefined' && typeof document.querySelector === 'function'
       ? document.querySelector(`.mistake-card-item[data-qid="${safeSelectorVal}"]`)
       : null;
-    const motionOff = typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'off';
-    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!card || motionOff || reducedMotion || typeof setTimeout !== 'function') {
-      commitMaster();
+    if (!card || isMotionReduced() || typeof setTimeout !== 'function') {
+      commitMaster(card);
       return;
     }
-    if (card.classList.contains('is-removing')) return;
-    card.classList.add('is-removing');
-    setTimeout(commitMaster, 230);
+    if (card.classList && card.classList.contains('is-removing')) return;
+    if (card.classList) card.classList.add('is-removing');
+    setTimeout(() => commitMaster(card), 200);
   },
 
   startMistakesTraining() {

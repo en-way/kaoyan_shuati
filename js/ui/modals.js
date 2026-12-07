@@ -4,6 +4,7 @@
  */
 import { KY_CONFIG } from '../config.js';
 import { DB } from '../state/store.js';
+import { syncSlidingPill } from './motion.js';
 
 export const modalMethods = {
   _lastFocusedEl: null,
@@ -142,6 +143,11 @@ export const modalMethods = {
 
     const focusFirst = () => {
       if (!el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
+      if (typeof el.querySelectorAll === 'function') {
+        el.querySelectorAll('.theme-segmented').forEach(seg => syncSlidingPill(seg, '.theme-seg-btn.active', true));
+        el.querySelectorAll('.font-size-segmented').forEach(seg => syncSlidingPill(seg, '.font-seg-btn.active', true));
+        el.querySelectorAll('.auth-tabs').forEach(seg => syncSlidingPill(seg, '.auth-tab-btn.active', true));
+      }
       const focusables = this._getFocusableElements(el);
       const target = el.querySelector('input:not([disabled]):not([type="hidden"])') || focusables[0] || el;
       if (target && typeof target.focus === 'function') {
@@ -320,6 +326,9 @@ export const modalMethods = {
         const opt = btn.getAttribute('data-theme-opt');
         btn.classList.toggle('active', opt === target);
       });
+      document.querySelectorAll('.theme-segmented').forEach(seg => {
+        syncSlidingPill(seg, '.theme-seg-btn.active', Boolean(silent));
+      });
     };
 
     const motionMode = typeof document !== 'undefined' ? (document.documentElement?.dataset?.motion || 'full') : 'off';
@@ -429,6 +438,9 @@ export const modalMethods = {
     document.querySelectorAll('.font-seg-btn').forEach(btn => {
       const opt = btn.getAttribute('data-font-opt');
       btn.classList.toggle('active', opt === target);
+    });
+    document.querySelectorAll('.font-size-segmented').forEach(seg => {
+      syncSlidingPill(seg, '.font-seg-btn.active', Boolean(silent));
     });
 
     if (!silent && typeof this.showToast === 'function') {

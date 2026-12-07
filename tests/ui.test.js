@@ -153,7 +153,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       'js/core/auth-ui.js',
       'js/core/admin-ui.js',
       'js/core/cloud-sync.js',
-      'js/ui/practice-controls.js'
+      'js/ui/practice-controls.js',
+      'js/ui/motion.js'
     ]) {
       assert.ok(cleanedPaths.includes(splitMod), `sw.js 预缓存应包含拆分模块 ${splitMod}`);
     }
@@ -194,7 +195,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       'staggerIn', 'q-slide-next', 'q-slide-prev', 'tab-fade-in', 'nudge-correct',
       'shake', 'modal-in', 'modal-out', 'slide-up-sheet', 'slide-down-sheet',
       'row-exiting', 'themeReveal', 'viewFadeSlideIn', 'cardRevealUp', 'cardExitOut',
-      'panelFadeIn', 'popoverIn'
+      'panelFadeIn', 'popoverIn', 'popoverOut', 'panelFadeOut', 'optionPop',
+      'starPop', 'badgeBump', 'contentRefresh'
     ]) {
       assert.match(tokensCss, new RegExp(`@keyframes\\s+${kf}`), `css/tokens.css 缺失关键帧 ${kf}`);
     }
@@ -239,12 +241,23 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(baseCss, /:focus-visible/);
     assert.match(baseCss, /\.badge-count\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
     assert.match(baseCss, /\.app-toast-container\s*\{[\s\S]*top:\s*calc\(70px\s*\+\s*env\(safe-area-inset-top/);
-    assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn/);
+    assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn[\s\S]*backwards/);
+    assert.match(baseCss, /\.sliding-pill-indicator/);
+    assert.match(baseCss, /\.user-dropdown-menu\.is-closing/);
 
     for (const cssFile of fs.readdirSync(path.resolve('css')).filter(f => f.endsWith('.css'))) {
       const cssBody = fs.readFileSync(path.resolve('css', cssFile), 'utf8');
       assert.equal(/transition:\s*all\b/i.test(cssBody), false, `${cssFile} 严禁使用 transition: all`);
+      assert.equal(/backdrop-filter\s*:/i.test(cssBody), false, `${cssFile} 严禁保留高开销 backdrop-filter`);
+      assert.equal(/transition:[^;]*\bwidth\b/i.test(cssBody.replace(/\.sliding-pill-indicator\s*\{[^}]*\}/g, '')), false, `${cssFile} 进度条等非滑块元素严禁过渡 width`);
     }
+
+    const hubCss = fs.readFileSync(path.resolve('css/hub.css'), 'utf8');
+    assert.match(hubCss, /\.chapter-card\s*\{[\s\S]*contain:\s*layout\s+style\s+paint/);
+    assert.match(hubCss, /\.progress-bar-fill\s*\{[\s\S]*translate3d\(calc\(\(var\(--progress/);
+
+    assert.match(html, /id="examReportRingProgress"/);
+    assert.match(html, /hardwareConcurrency<=2\|\|navigator\.deviceMemory<=2/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
@@ -266,7 +279,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(/\.modal-backdrop\s*\{[^}]*backdrop-filter/i.test(modalsCss), false, '遮罩不应使用高开销 backdrop-filter');
     assert.match(modalsCss, /@keyframes\s+slideOutRight/);
     assert.match(modalsCss, /\.btn-block:not\(\.btn-secondary\):not\(\.btn-danger\)/);
+    assert.match(modalsCss, /\.mistake-card-item\s*\{[\s\S]*content-visibility:\s*auto/);
     assert.match(modalsCss, /\.mistake-card-item\.is-removing/);
+    assert.match(modalsCss, /\.accuracy-ring-progress/);
 
     // 轻量行为断言：全科无章节错题特训切全库模考应被拦截；exam_review 允许显示解析
     let warned = 0;
@@ -541,6 +556,101 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       };
       await resetApp.resetChapter(q1.part, q1.chapter);
       assert.deepEqual(resetApp.state.questions, []);
+
+      // 9. onOptionClick 多选勾选应就地更新已有选项节点，绝不重建 #qOptions.innerHTML 或调用 renderQuestion
+      const makeMockOption = (k) => {
+        const classes = new Set(['option-item']);
+        const attrs = { 'data-key': k, 'aria-checked': 'false' };
+        return {
+          getAttribute: (name) => attrs[name] || null,
+          setAttribute: (name, val) => { attrs[name] = String(val); },
+          classList: {
+            add: (c) => classes.add(c),
+            remove: (c) => classes.delete(c),
+            contains: (c) => classes.has(c),
+            toggle: (c, force) => (force ? classes.add(c) : classes.delete(c))
+          }
+        };
+      };
+      const optA = makeMockOption('A');
+      const optB = makeMockOption('B');
+      let innerHtmlRebuilt = false;
+      const mockQOptions = {
+        dataset: { qid: 'Q_MULTI_1' },
+        querySelectorAll: () => [optA, optB],
+        set innerHTML(_v) { innerHtmlRebuilt = true; }
+      };
+      const origGetById = globalThis.document.getElementById;
+      globalThis.document.getElementById = (id) => (id === 'qOptions' ? mockQOptions : null);
+      try {
+        const multiQ = {
+          id: 'Q_MULTI_1',
+          type: '多项选择题',
+          answer: 'AB',
+          options: [{ key: 'A', text: 'optA' }, { key: 'B', text: 'optB' }],
+          user_selected: []
+        };
+        const inPlaceApp = {
+          ...viewMethods,
+          state: {
+            practiceMode: 'instant',
+            questions: [multiQ],
+            currentIndex: 0,
+            selectedOptions: [],
+            isEvaluated: false,
+            questionSeconds: 3,
+            isFlagged: false,
+            examDraftAnswers: {}
+          },
+          renderQuestion() { throw new Error('多选点击不应全量重渲染 renderQuestion'); },
+          renderExplanationPanel() {}
+        };
+        inPlaceApp.onOptionClick('A');
+        assert.equal(innerHtmlRebuilt, false);
+        assert.equal(optA.classList.contains('selected'), true);
+        assert.equal(optA.getAttribute('aria-checked'), 'true');
+        assert.equal(optB.classList.contains('selected'), false);
+
+        inPlaceApp.onOptionClick('A');
+        assert.equal(optA.classList.contains('selected'), false);
+        assert.equal(optA.getAttribute('aria-checked'), 'false');
+      } finally {
+        globalThis.document.getElementById = origGetById;
+      }
+
+      // 10. 用户下拉菜单 toggleUserMenu / closeUserMenu 应通过 .is-open 与 aria-expanded 闭环控制
+      const menuClasses = new Set();
+      const badgeAttrs = { 'aria-expanded': 'false' };
+      const mockMenu = {
+        style: {},
+        classList: {
+          add: (c) => menuClasses.add(c),
+          remove: (c) => menuClasses.delete(c),
+          contains: (c) => menuClasses.has(c)
+        }
+      };
+      const mockBadge = {
+        setAttribute: (k, v) => { badgeAttrs[k] = String(v); }
+      };
+      globalThis.document.getElementById = (id) => {
+        if (id === 'userDropdownMenu') return mockMenu;
+        if (id === 'userBadgeBtn') return mockBadge;
+        return null;
+      };
+      const origDocEl = globalThis.document.documentElement;
+      globalThis.document.documentElement = { dataset: { motion: 'off' } };
+      try {
+        const authCtrl = createAuthController(() => ({}));
+        authCtrl.toggleUserMenu();
+        assert.equal(menuClasses.has('is-open'), true);
+        assert.equal(badgeAttrs['aria-expanded'], 'true');
+        authCtrl.toggleUserMenu();
+        assert.equal(menuClasses.has('is-open'), false);
+        assert.equal(badgeAttrs['aria-expanded'], 'false');
+      } finally {
+        globalThis.document.getElementById = origGetById;
+        globalThis.document.documentElement = origDocEl;
+      }
     } finally {
       globalThis.document = origDocument;
       DB.questionsData = origQuestionsData;

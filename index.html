@@ -13,19 +13,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="考研政治">
   <meta name="theme-color" content="#0A1413">
-  <script>try{var r=document.documentElement;if(localStorage.getItem('kaoyan_theme_2027')==='light'){r.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FBF9F4');var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute('content','default');}var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;r.dataset.motion=rm?'off':((navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4)?'lite':'full');}catch(e){}</script>
+  <script>try{var r=document.documentElement;if(localStorage.getItem('kaoyan_theme_2027')==='light'){r.setAttribute('data-theme','light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FBF9F4');var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute('content','default');}var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;r.dataset.motion=rm?'off':((navigator.hardwareConcurrency<=2||navigator.deviceMemory<=2)?'lite':'full');}catch(e){}</script>
 
   <title>2027 考研政治 1000 题 · 沉浸式做题系统</title>
 
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_20">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_20">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_20">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_20">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_20">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_20">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_21">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -102,7 +102,7 @@
             <span id="userNicknameDisplay" class="user-nickname">考研学子</span>
             <span class="user-arrow">▾</span>
           </button>
-          <div id="userDropdownMenu" class="user-dropdown-menu" style="display:none;">
+          <div id="userDropdownMenu" class="user-dropdown-menu">
             <div class="user-menu-header">
               <div class="user-menu-identity">
                 <strong id="menuNickname">考研学子</strong>
@@ -260,7 +260,7 @@
           <!-- Question Card Box -->
           <div class="question-card" id="questionCard">
             <div class="practice-top-progress" aria-hidden="true">
-              <div id="practiceProgressBar" class="progress-bar-fill progress-shimmer" style="width: 0%;"></div>
+              <div id="practiceProgressBar" class="progress-bar-fill progress-shimmer" style="--progress: 0;"></div>
             </div>
             <div class="q-header">
               <div class="q-badges-wrap desktop-only">
@@ -705,6 +705,10 @@
       <div class="modal-body">
         <div class="exam-summary-card">
           <div class="accuracy-circle">
+            <svg class="accuracy-ring" viewBox="0 0 96 96" aria-hidden="true">
+              <circle class="accuracy-ring-track" cx="48" cy="48" r="42"></circle>
+              <circle id="examReportRingProgress" class="accuracy-ring-progress" cx="48" cy="48" r="42"></circle>
+            </svg>
             <span id="examReportAccuracy">0%</span>
             <span class="accuracy-label">得分率</span>
           </div>
@@ -967,6 +971,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_20"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_21"></script>
 </body>
 </html>

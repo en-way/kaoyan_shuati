@@ -4,6 +4,7 @@
  */
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
+import { syncSlidingPill } from './motion.js';
 
 export const hubViewMethods = {
   // ================== 多题库/年份动态切换 UI（大厅卡片/胶囊切换栏） ==================
@@ -150,7 +151,7 @@ export const hubViewMethods = {
       if (mBtn) mBtn.classList.add('active');
       this.loadOverview();
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo(0, 0);
       }
     } else if (viewName === 'practice') {
       document.getElementById('viewPractice').classList.add('active');
@@ -179,6 +180,13 @@ export const hubViewMethods = {
       if (mBtn) mBtn.classList.add('active');
       this.updateBreadcrumb('错题攻坚集');
       this.loadMistakes();
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, 0);
+      }
+    }
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      const navLinks = document.querySelector('.nav-links');
+      if (navLinks) syncSlidingPill(navLinks, '.nav-btn.active');
     }
   },
 
@@ -204,13 +212,42 @@ export const hubViewMethods = {
     this.renderBankSelector();
     this.renderSubjectTabs();
     this.renderChaptersGrid();
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      const navLinks = document.querySelector('.nav-links');
+      if (navLinks) syncSlidingPill(navLinks, '.nav-btn.active');
+    }
   },
 
   renderSubjectTabs() {
     const container = document.getElementById('subjectTabsContainer');
     if (!container || !this.state.overview) return;
 
-    container.innerHTML = this.state.overview.subjects.map((sub, idx) => {
+    const subjects = this.state.overview.subjects || [];
+    const existingTabs = typeof container.querySelectorAll === 'function'
+      ? Array.from(container.querySelectorAll('.subject-tab'))
+      : [];
+
+    if (existingTabs.length === subjects.length && existingTabs.length > 0) {
+      subjects.forEach((sub, idx) => {
+        const btn = existingTabs[idx];
+        const isActive = idx === this.state.activeSubjectIndex;
+        const fullName = sub.name.replace(/^第[一二三四五]部分\s*/, '');
+        const shortName = this.getSubjectShortName(sub.name);
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('data-index', String(idx));
+        btn.setAttribute('title', `${fullName} (${sub.answered}/${sub.total})`);
+        const fullEl = btn.querySelector('.sub-tab-name-full');
+        const shortEl = btn.querySelector('.sub-tab-name-short');
+        const cntEl = btn.querySelector('.sub-tab-count');
+        if (fullEl) fullEl.textContent = fullName;
+        if (shortEl) shortEl.textContent = shortName;
+        if (cntEl) cntEl.textContent = `(${sub.answered}/${sub.total})`;
+      });
+      syncSlidingPill(container, '.subject-tab.active');
+      return;
+    }
+
+    container.innerHTML = subjects.map((sub, idx) => {
       const active = idx === this.state.activeSubjectIndex ? 'active' : '';
       const fullName = sub.name.replace(/^第[一二三四五]部分\s*/, '');
       const shortName = this.getSubjectShortName(sub.name);
@@ -226,6 +263,7 @@ export const hubViewMethods = {
         </button>
       `;
     }).join('');
+    syncSlidingPill(container, '.subject-tab.active', true);
   },
 
   selectSubjectTab(idx) {
@@ -270,7 +308,7 @@ export const hubViewMethods = {
           </div>
 
           <div class="progress-bar-bg">
-            <div class="progress-bar-fill" style="width: ${percent}%;"></div>
+            <div class="progress-bar-fill" style="--progress: ${(percent / 100).toFixed(4)};"></div>
           </div>
 
           <div class="chapter-actions-row">

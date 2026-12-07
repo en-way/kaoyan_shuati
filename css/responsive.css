@@ -124,11 +124,15 @@
     overflow: visible;
   }
 
+  .subject-tabs .sliding-pill-indicator {
+    display: none !important;
+  }
+
   .subject-tab {
     grid-column: span 2;
     font-size: 12.5px;
     padding: 8px 6px;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
+    transition: transform var(--dur-fast) ease, background-color 0.12s ease, border-color 0.12s ease;
   }
 
   .subject-tab:nth-child(4),
@@ -356,7 +360,7 @@
     align-self: flex-end;
     margin: 0 !important;
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-    animation: slide-up-sheet 240ms var(--ease-spring) both;
+    animation: slide-up-sheet 240ms var(--ease-spring) backwards;
   }
 
   .modal-backdrop.is-closing .modal-bottom-sheet {
@@ -899,7 +903,7 @@
     overscroll-behavior: contain;
     min-height: 0;
     scrollbar-width: thin;
-    animation: tab-fade-in 200ms var(--ease-spring) both;
+    animation: tab-fade-in 200ms var(--ease-spring) backwards;
   }
 
   .expl-placeholder-inner {
@@ -955,7 +959,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    animation: tab-fade-in 200ms var(--ease-spring) both;
+    animation: tab-fade-in 200ms var(--ease-spring) backwards;
   }
 
   .side-expl-header {
@@ -1024,6 +1028,10 @@
     gap: 16px;
   }
 
+  .side-expl-scroll-body.is-refreshing {
+    animation: contentRefresh 150ms var(--ease-spring) backwards;
+  }
+
   .side-expl-scroll-body::-webkit-scrollbar {
     width: 5px;
   }
@@ -1047,7 +1055,7 @@
     border-radius: var(--radius-md);
     font-size: 13px;
     font-weight: 700;
-    animation: panelFadeIn 0.2s var(--ease-out-expo) both;
+    animation: panelFadeIn 0.2s var(--ease-out-expo) backwards;
   }
   .side-result-banner.is-correct {
     background: var(--accent-green-soft);
@@ -1121,6 +1129,9 @@
     border-color: var(--accent-cyan-border);
     background: var(--accent-cyan-soft);
   }
+  .btn-icon-sub:active {
+    transform: scale(0.96);
+  }
 
   /* 状态 3: 模考进行中卡片 */
   .side-exam-card {
@@ -1129,7 +1140,7 @@
     justify-content: space-between;
     height: 100%;
     min-height: 0;
-    animation: tab-fade-in 200ms var(--ease-spring) both;
+    animation: tab-fade-in 200ms var(--ease-spring) backwards;
   }
 
   .side-exam-header {

@@ -4,6 +4,7 @@
 import { KY_CONFIG } from '../config.js';
 import { KyApi } from '../api.js';
 import { DB } from '../state/store.js';
+import { syncSlidingPill, isMotionReduced } from '../ui/motion.js';
 
 function safeStorageSet(key, val) {
   try {
@@ -160,18 +161,55 @@ export function createAuthUiMethods(getApp) {
       if (e) e.stopPropagation();
       const menu = document.getElementById('userDropdownMenu');
       const badgeBtn = document.getElementById('userBadgeBtn');
-      if (menu) {
-        const nextOpen = menu.style.display === 'none';
-        menu.style.display = nextOpen ? 'block' : 'none';
-        if (badgeBtn) badgeBtn.setAttribute('aria-expanded', String(nextOpen));
+      if (!menu) return;
+      const isCurrentlyOpen = Boolean(
+        menu.classList
+          ? (menu.classList.contains('is-open') && !menu.classList.contains('is-closing'))
+          : (menu.style && menu.style.display !== 'none')
+      );
+      if (isCurrentlyOpen) {
+        this.closeUserMenu();
+        return;
       }
+      if (menu._closeTimer) {
+        clearTimeout(menu._closeTimer);
+        menu._closeTimer = null;
+      }
+      if (menu.style) menu.style.display = '';
+      if (menu.classList) {
+        menu.classList.remove('is-closing');
+        menu.classList.add('is-open');
+      }
+      if (badgeBtn) badgeBtn.setAttribute('aria-expanded', 'true');
     },
 
     closeUserMenu() {
       const menu = document.getElementById('userDropdownMenu');
       const badgeBtn = document.getElementById('userBadgeBtn');
-      if (menu) menu.style.display = 'none';
       if (badgeBtn) badgeBtn.setAttribute('aria-expanded', 'false');
+      if (!menu) return;
+      if (menu._closeTimer) {
+        clearTimeout(menu._closeTimer);
+        menu._closeTimer = null;
+      }
+      if (!menu.classList) {
+        if (menu.style) menu.style.display = 'none';
+        return;
+      }
+      if (!menu.classList.contains('is-open')) {
+        menu.classList.remove('is-closing');
+        return;
+      }
+      menu.classList.remove('is-open');
+      if (isMotionReduced() || typeof setTimeout !== 'function') {
+        menu.classList.remove('is-closing');
+        return;
+      }
+      menu.classList.add('is-closing');
+      menu._closeTimer = setTimeout(() => {
+        menu._closeTimer = null;
+        if (menu.classList) menu.classList.remove('is-closing');
+      }, 135);
     },
 
     openAuthModal(tab = 'login') {
@@ -218,6 +256,10 @@ export function createAuthUiMethods(getApp) {
         if (tab === 'login') titleEl.textContent = '考研政治 · 用户登录';
         else if (tab === 'register') titleEl.textContent = '考研政治 · 新用户注册';
         else if (tab === 'reset') titleEl.textContent = '考研政治 · 重置密码';
+      }
+      if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+        const authTabs = document.querySelector('.auth-tabs');
+        if (authTabs) syncSlidingPill(authTabs, '.auth-tab-btn.active');
       }
     },
 

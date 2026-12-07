@@ -125,6 +125,16 @@
   border: 1px solid var(--border-color);
   padding: 3px;
   border-radius: var(--radius-full);
+  position: relative;
+}
+
+.mode-switch-group .sliding-pill-indicator {
+  border-radius: var(--radius-full);
+}
+
+.mode-switch-group.has-sliding-pill .btn-mode-pill.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .btn-mode-pill {
@@ -198,6 +208,11 @@
   color: var(--accent-amber);
 }
 
+.flag-icon-pop {
+  display: inline-block;
+  animation: starPop 260ms var(--ease-bounce) backwards;
+}
+
 /* Question Card */
 .question-card {
   position: relative;
@@ -213,6 +228,16 @@
   touch-action: pan-y;
 }
 
+.question-card.is-dragging {
+  transition: none !important;
+  will-change: transform, opacity;
+  user-select: none;
+}
+
+.question-card.is-snapping-back {
+  transition: transform 200ms var(--ease-spring), opacity 180ms ease;
+}
+
 .practice-top-progress {
   position: absolute;
   top: 0;
@@ -225,9 +250,11 @@
 }
 
 .practice-top-progress .progress-bar-fill {
+  width: 100%;
   height: 100%;
   border-radius: 0 var(--radius-full) var(--radius-full) 0;
-  transition: width var(--dur-base) var(--ease-spring);
+  transform: translate3d(calc((var(--progress, 0) - 1) * 100%), 0, 0);
+  transition: transform var(--dur-base) var(--ease-spring);
 }
 
 .q-header {
@@ -526,6 +553,10 @@
   border-bottom-color: var(--accent-cyan);
 }
 
+.option-item.is-just-selected .option-key-badge {
+  animation: optionPop 220ms var(--ease-bounce) backwards;
+}
+
 /* Correct / Wrong States (高对比度标准 + 仅当次判题触发弹跳/摇晃动效) */
 .option-item.is-correct-std {
   border-color: var(--success) !important;
@@ -569,7 +600,12 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  animation: tab-fade-in 200ms var(--ease-spring) both;
+  animation: tab-fade-in 200ms var(--ease-spring) backwards;
+}
+
+.multi-submit-bar.is-collapsing {
+  animation: panelFadeOut 130ms ease forwards;
+  pointer-events: none;
 }
 
 .btn-submit-multi {
@@ -586,8 +622,8 @@
 }
 
 .btn-submit-multi:hover {
-  box-shadow: var(--shadow-brand);
-  opacity: 0.94;
+  opacity: 0.92;
+  transform: translate3d(0, -1px, 0);
 }
 
 .btn-submit-multi:active {
@@ -608,7 +644,12 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  animation: tab-fade-in 200ms var(--ease-spring) both;
+  animation: tab-fade-in 200ms var(--ease-spring) backwards;
+}
+
+.explanation-panel.is-collapsing {
+  animation: panelFadeOut 130ms ease forwards;
+  pointer-events: none;
 }
 
 .expl-header {
@@ -753,8 +794,8 @@
 
 .btn-next:hover {
   background: var(--grad-brand);
-  filter: brightness(1.06);
-  box-shadow: var(--shadow-brand);
+  opacity: 0.92;
+  transform: translate3d(0, -1px, 0);
   color: var(--primary-fg);
 }
 
@@ -764,9 +805,9 @@
   border: none;
 }
 .btn-exam-finish:hover {
-  box-shadow: var(--shadow-brand);
+  opacity: 0.92;
+  transform: translate3d(0, -1px, 0);
   color: var(--primary-fg);
-  filter: brightness(1.06);
 }
 .btn-exam-finish .btn-text-short {
   display: none;

@@ -32,7 +32,6 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  transition: background-color var(--dur-base) var(--ease-spring), color var(--dur-base) var(--ease-spring);
 }
 
 /* 柔和学术背景氛围网格（严格隔离到独立静态图层，不触发主内容重绘） */
@@ -111,12 +110,39 @@ body.modal-open {
 }
 
 .card-vivid-hover:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-brand);
+  transform: translate3d(0, -3px, 0);
 }
 
 .card-vivid-hover:hover::before {
   opacity: 1;
+}
+
+/* 通用纯 GPU 分段滑动高亮胶囊指示器 */
+.has-sliding-pill {
+  position: relative;
+}
+
+.sliding-pill-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-sm);
+  background: var(--grad-brand);
+  box-shadow: var(--shadow-brand);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform 220ms var(--ease-spring), width 220ms var(--ease-spring), opacity 140ms ease;
+}
+
+.sliding-pill-indicator.no-transition {
+  transition: none !important;
+}
+
+.has-sliding-pill > :not(.sliding-pill-indicator) {
+  position: relative;
+  z-index: 1;
 }
 
 /* 主按钮高光扫过 */
@@ -183,10 +209,9 @@ body.modal-open {
 .app-header {
   height: 60px;
   min-height: 60px;
-  background: var(--bg-header);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-header-solid);
   border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -318,6 +343,13 @@ body.modal-open {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   flex-shrink: 0;
+  position: relative;
+}
+
+.nav-links.has-sliding-pill .nav-btn.active,
+.nav-links.has-sliding-pill .nav-btn.active:hover {
+  background: transparent;
+  box-shadow: none;
 }
 
 .nav-btn {
@@ -358,6 +390,11 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.badge-count.is-bumping,
+.m-badge-count.is-bumping {
+  animation: badgeBump 240ms var(--ease-bounce) backwards;
 }
 
 .header-tools {
@@ -409,7 +446,7 @@ body.modal-open {
 .view-section.active {
   display: flex;
   flex-direction: column;
-  animation: viewFadeSlideIn var(--dur-base) var(--ease-spring) both;
+  animation: viewFadeSlideIn var(--dur-base) var(--ease-spring) backwards;
 }
 
 /* ================== CLOUD AUTH & SYNC MODULE ================== */
@@ -461,12 +498,16 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: transform var(--dur-fast) ease, opacity var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .btn-sync-pill:hover {
   border-color: var(--success);
-  filter: brightness(1.06);
+  opacity: 0.92;
+}
+
+.btn-sync-pill:active {
+  transform: scale(0.96);
 }
 
 .btn-download-pill {
@@ -484,14 +525,14 @@ body.modal-open {
   background: var(--warning-soft);
   border-color: var(--accent-amber-border);
   color: var(--warning);
-  animation: pulse-sync 2s infinite ease-in-out;
+  animation: pulse-sync 1.6s ease-in-out 3;
 }
 
 .btn-sync-pill.network-weak {
   background: var(--warning-soft) !important;
   border-color: var(--warning) !important;
   color: var(--warning) !important;
-  animation: pulse-sync 1.8s infinite ease-in-out;
+  animation: pulse-sync 1.6s ease-in-out 3;
 }
 
 .btn-sync-pill.network-weak:hover {
@@ -524,12 +565,16 @@ body.modal-open {
   border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .user-badge:hover {
   background: var(--surface-3);
   border-color: var(--border-strong);
+}
+
+.user-badge:active {
+  transform: scale(0.97);
 }
 
 .user-avatar-dot {
@@ -552,10 +597,17 @@ body.modal-open {
 .user-arrow {
   font-size: 10px;
   color: var(--fg-subtle);
+  display: inline-block;
+  transition: transform 180ms var(--ease-spring);
 }
 
-/* User Dropdown Menu */
+.user-badge[aria-expanded="true"] .user-arrow {
+  transform: rotate(180deg);
+}
+
+/* User Dropdown Menu (对称进出场状态机) */
 .user-dropdown-menu {
+  display: none;
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -567,7 +619,17 @@ body.modal-open {
   z-index: 1000;
   padding: 6px;
   transform-origin: top right;
-  animation: popoverIn var(--dur-fast) var(--ease-spring) both;
+}
+
+.user-dropdown-menu.is-open {
+  display: block;
+  animation: popoverIn 160ms var(--ease-spring) backwards;
+}
+
+.user-dropdown-menu.is-closing {
+  display: block;
+  pointer-events: none;
+  animation: popoverOut 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .user-menu-header {
@@ -638,12 +700,16 @@ body.modal-open {
   cursor: pointer;
   display: flex;
   align-items: center;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: transform var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .user-menu-item:hover {
   background: var(--surface-2);
   color: var(--fg);
+}
+
+.user-menu-item:active {
+  transform: scale(0.98);
 }
 
 .user-menu-item.color-coral:hover {
@@ -676,22 +742,20 @@ body.modal-open {
   font-weight: 600;
   box-shadow: var(--shadow-float);
   opacity: 0;
-  transform: translateY(-8px) scale(0.96);
+  transform: translate3d(0, -8px, 0) scale(0.96);
   transition: opacity var(--dur-base) var(--ease-spring), transform var(--dur-base) var(--ease-spring);
   word-break: break-word;
   text-align: center;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .app-toast.show {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .app-toast.hide {
   opacity: 0;
-  transform: translateY(-6px) scale(0.96);
+  transform: translate3d(0, -6px, 0) scale(0.96);
 }
 
 .app-toast.toast-info {

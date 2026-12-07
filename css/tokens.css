@@ -483,6 +483,60 @@ body[data-font-size="xl"] {
   }
 }
 
+@keyframes popoverOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+}
+
+@keyframes panelFadeOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+@keyframes optionPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  75% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+@keyframes starPop {
+  0% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.34) rotate(-8deg); }
+  75% { transform: scale(0.94) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes badgeBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  75% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+
+@keyframes contentRefresh {
+  from {
+    opacity: 0.45;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* ---- View Transition 明暗主题圆形扩散切场 ---- */
 html.theme-switching *,
 html.theme-switching *::before,
@@ -516,38 +570,9 @@ html[data-motion="off"] .progress-shimmer::after {
   animation: none !important;
 }
 
-html[data-motion="lite"] .app-header,
-html[data-motion="lite"] .mobile-bottom-nav,
-html[data-motion="lite"] .app-toast,
-html[data-motion="lite"] .modal-backdrop.is-open,
-html[data-motion="lite"] .drawer-backdrop.is-open,
-html[data-motion="off"] .app-header,
-html[data-motion="off"] .mobile-bottom-nav,
-html[data-motion="off"] .app-toast,
-html[data-motion="off"] .modal-backdrop.is-open,
-html[data-motion="off"] .drawer-backdrop.is-open {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-html[data-motion="lite"] .app-header,
-html[data-motion="off"] .app-header {
-  background: var(--bg-header-solid);
-}
-
-/* 触控端 / 移动端小屏默认关闭 header 与底栏高斯模糊，改用实色底确保滑动满帧 */
-@media (hover: none), (max-width: 768px) {
-  .app-header,
-  .mobile-bottom-nav,
-  .app-toast {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-
-  .app-header,
-  .mobile-bottom-nav {
-    background: var(--bg-header-solid);
-  }
+html[data-motion="lite"] .btn-sheen::after,
+html[data-motion="off"] .btn-sheen::after {
+  display: none !important;
 }
 
 html[data-motion="off"] *,
@@ -564,6 +589,10 @@ html[data-motion="off"] .stagger-item {
   transform: none !important;
 }
 
+html[data-motion="off"] .sliding-pill-indicator {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -577,6 +606,10 @@ html[data-motion="off"] .stagger-item {
   .stagger-item {
     opacity: 1 !important;
     transform: none !important;
+  }
+
+  .sliding-pill-indicator {
+    transition: none !important;
   }
 
   .progress-shimmer::after {
