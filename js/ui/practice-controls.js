@@ -62,7 +62,8 @@ export const practiceControlMethods = {
     let touchStartTime = 0;
     let isSingleTouch = false;
     let axisLock = null; // null | 'x' | 'y'
-    let currentDx = 0;
+    let latestVisualDx = 0;
+    let latestVisualOpacity = 1;
     let dragRafId = null;
     let snapTimer = null;
 
@@ -113,7 +114,8 @@ export const practiceControlMethods = {
         touchStartY = e.touches[0].clientY;
         touchStartTime = Date.now();
         axisLock = null;
-        currentDx = 0;
+        latestVisualDx = 0;
+        latestVisualOpacity = 1;
         isSingleTouch = true;
       } else {
         isSingleTouch = false;
@@ -142,27 +144,30 @@ export const practiceControlMethods = {
         return;
       }
 
-      currentDx = dx;
+      if (e.cancelable && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+      }
+
       if (isMotionReduced()) return;
 
       const canPrev = this.state.currentIndex > 0;
       const canNext = this.state.currentIndex < this.state.questions.length - 1;
       const atBoundary = (dx > 0 && !canPrev) || (dx < 0 && !canNext);
-      const visualDx = atBoundary
+      latestVisualDx = atBoundary
         ? Math.max(-52, Math.min(52, dx * 0.28))
         : Math.max(-160, Math.min(160, dx * 0.85));
-      const visualOpacity = Math.max(0.86, 1 - Math.abs(visualDx) / 960);
+      latestVisualOpacity = Math.max(0.86, 1 - Math.abs(latestVisualDx) / 960);
 
       if (!dragRafId && typeof requestAnimationFrame === 'function') {
         dragRafId = requestAnimationFrame(() => {
           dragRafId = null;
           if (!isSingleTouch || axisLock !== 'x') return;
           card.classList.add('is-dragging');
-          card.style.transform = `translate3d(${visualDx.toFixed(1)}px, 0, 0)`;
-          card.style.opacity = visualOpacity.toFixed(3);
+          card.style.transform = `translate3d(${latestVisualDx.toFixed(1)}px, 0, 0)`;
+          card.style.opacity = latestVisualOpacity.toFixed(3);
         });
       }
-    }, { passive: true });
+    }, { passive: false });
 
     card.addEventListener('touchcancel', () => {
       isSingleTouch = false;
@@ -228,6 +233,7 @@ export const practiceControlMethods = {
       const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
         if (e.key === 'Escape') {
+          if (this.auth && typeof this.auth.closeUserMenu === 'function') this.auth.closeUserMenu();
           this.closeAllModals();
         } else if (e.key === 'Tab') {
           const activeDialog = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).find(el => el.classList.contains('is-open'));
@@ -239,6 +245,7 @@ export const practiceControlMethods = {
       }
 
       if (e.key === 'Escape') {
+        if (this.auth && typeof this.auth.closeUserMenu === 'function') this.auth.closeUserMenu();
         const examReport = document.getElementById('examReportModal');
         if (examReport && examReport.classList.contains('is-open')) {
           this.closeExamReportModal();

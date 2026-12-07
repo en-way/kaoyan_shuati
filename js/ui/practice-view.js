@@ -51,6 +51,7 @@ export const practiceViewMethods = {
     }
 
     this.navigateTo('practice', { skipRender: true });
+    this._scrollPracticeToTopIfNeeded();
     this.updateModePillsUI();
     this.renderQuestion();
     this.animateCard('left');
@@ -143,17 +144,21 @@ export const practiceViewMethods = {
       }
     }
     if (!q) {
+      if (this.state.questionTimerTimer) {
+        clearInterval(this.state.questionTimerTimer);
+        this.state.questionTimerTimer = null;
+      }
       if (card) {
         const stem = document.getElementById('qStem');
         if (stem) stem.textContent = '此分类下暂无题目。';
         const opts = document.getElementById('qOptions');
-        if (opts) opts.innerHTML = '';
+        if (opts) {
+          if (opts.dataset) opts.dataset.qid = '';
+          opts.innerHTML = '';
+        }
         const subItems = document.getElementById('qSubItems');
         if (subItems) subItems.style.display = 'none';
-        const multiBar = document.getElementById('multiSubmitBar');
-        if (multiBar) multiBar.style.display = 'none';
-        const panel = document.getElementById('explanationPanel');
-        if (panel) panel.style.display = 'none';
+        this._setMultiSubmitBarVisible(false, true);
         const qNumBadge = document.getElementById('qNumberBadge');
         if (qNumBadge) qNumBadge.textContent = '—';
         const tagEl = document.getElementById('qSpecialTag');
@@ -164,6 +169,9 @@ export const practiceViewMethods = {
         if (pTotal) pTotal.textContent = '0';
         const mProgress = document.getElementById('mCardProgress');
         if (mProgress) mProgress.textContent = '0/0';
+      }
+      if (typeof this.renderExplanationPanel === 'function') {
+        this.renderExplanationPanel(null, { immediate: true });
       }
       return;
     }
@@ -303,7 +311,7 @@ export const practiceViewMethods = {
       && !this.state.isEvaluated;
     this._setMultiSubmitBarVisible(shouldShowMultiBar, true);
 
-    this.renderExplanationPanel(q);
+    this.renderExplanationPanel(q, { immediate: true });
     this.resetQuestionTimer();
   },
 
@@ -491,6 +499,12 @@ export const practiceViewMethods = {
     }
   },
 
+  _scrollPracticeToTopIfNeeded() {
+    if (typeof window !== 'undefined' && window.scrollY > 0 && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 0);
+    }
+  },
+
   animateCard(direction = 'left') {
     const card = document.getElementById('questionCard');
     if (!card) return;
@@ -502,6 +516,9 @@ export const practiceViewMethods = {
       card._slideEndCleanup();
       card._slideEndCleanup = null;
     }
+    const wasAnimating = Boolean(
+      card.classList && (card.classList.contains('anim-slide-left') || card.classList.contains('anim-slide-right'))
+    );
     card.classList.remove('anim-slide-left', 'anim-slide-right');
     if (isMotionReduced()) return;
 
@@ -521,7 +538,9 @@ export const practiceViewMethods = {
       }
     };
 
-    if (typeof requestAnimationFrame === 'function') {
+    if (!wasAnimating) {
+      triggerSlide();
+    } else if (typeof requestAnimationFrame === 'function') {
       card._slideRafId = requestAnimationFrame(triggerSlide);
     } else {
       triggerSlide();
@@ -543,6 +562,7 @@ export const practiceViewMethods = {
       this._persistCurrentQuestionElapsed();
       this.state.manualPeek = false;
       this.state.currentIndex--;
+      this._scrollPracticeToTopIfNeeded();
       this.renderQuestion();
       this.animateCard('right');
     }
@@ -562,6 +582,7 @@ export const practiceViewMethods = {
       this._persistCurrentQuestionElapsed();
       this.state.manualPeek = false;
       this.state.currentIndex++;
+      this._scrollPracticeToTopIfNeeded();
       this.renderQuestion();
       this.animateCard('left');
     } else {
@@ -590,6 +611,7 @@ export const practiceViewMethods = {
       this.state.manualPeek = false;
       const dir = index >= this.state.currentIndex ? 'left' : 'right';
       this.state.currentIndex = index;
+      this._scrollPracticeToTopIfNeeded();
       this.renderQuestion();
       this.animateCard(dir);
       this.closeDrawer();

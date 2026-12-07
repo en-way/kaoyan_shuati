@@ -195,6 +195,7 @@
     padding: 15px 12px 13px;
     gap: 11px;
     border-radius: var(--radius-md);
+    min-height: clamp(320px, 56dvh, 460px);
   }
 
   .q-stem {

@@ -469,7 +469,20 @@ export const modalMethods = {
     const containerExists = container.children && container.children.length >= 3;
     if (containerExists) {
       while (container.children.length >= 3) {
-        container.removeChild(container.firstElementChild || container.children[0]);
+        const oldest = container.firstElementChild || container.children[0];
+        if (oldest) {
+          if (oldest._hideTimer) {
+            clearTimeout(oldest._hideTimer);
+            oldest._hideTimer = null;
+          }
+          if (oldest._removeTimer) {
+            clearTimeout(oldest._removeTimer);
+            oldest._removeTimer = null;
+          }
+          container.removeChild(oldest);
+        } else {
+          break;
+        }
       }
     }
     const toast = document.createElement('div');
@@ -477,14 +490,24 @@ export const modalMethods = {
     toast.textContent = message;
     container.appendChild(toast);
 
-    requestAnimationFrame(() => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (toast.isConnected !== false) {
+            toast.classList.add('show');
+          }
+        });
+      });
+    } else {
       toast.classList.add('show');
-    });
+    }
 
-    setTimeout(() => {
+    toast._hideTimer = setTimeout(() => {
+      toast._hideTimer = null;
       toast.classList.remove('show');
       toast.classList.add('hide');
-      setTimeout(() => {
+      toast._removeTimer = setTimeout(() => {
+        toast._removeTimer = null;
         if (toast.parentNode) toast.parentNode.removeChild(toast);
       }, 300);
     }, duration);

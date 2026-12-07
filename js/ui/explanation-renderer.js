@@ -55,7 +55,8 @@ export function populateExplanationFields(q, ids) {
 }
 
 export const explanationMethods = {
-  renderExplanationPanel(q) {
+  renderExplanationPanel(q, options = {}) {
+    const { immediate = false } = options || {};
     const panel = document.getElementById('explanationPanel');
     const isVisible = computeExplanationVisibility(this.state);
 
@@ -66,7 +67,7 @@ export const explanationMethods = {
       }
       if (!isVisible || !q) {
         const isCurrentlyShown = panel.style.display && panel.style.display !== 'none';
-        if (isCurrentlyShown && !isMotionReduced() && typeof setTimeout === 'function' && panel.classList) {
+        if (!immediate && isCurrentlyShown && !isMotionReduced() && typeof setTimeout === 'function' && panel.classList) {
           panel.classList.add('is-collapsing');
           panel._collapseTimer = setTimeout(() => {
             panel._collapseTimer = null;

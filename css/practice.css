@@ -4,6 +4,7 @@
 #viewPractice {
   padding: 18px 14px 32px;
   align-items: center;
+  overflow-x: clip;
 }
 
 .practice-container {
@@ -644,6 +645,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  scroll-margin-bottom: 84px;
   animation: tab-fade-in 200ms var(--ease-spring) backwards;
 }
 

@@ -20,12 +20,12 @@
   <!-- 极端缓存自愈与容错防护：若旧版缓存抛出 SyntaxError，自动秒级清理 Service Worker 缓存并恢复 -->
   <script>window.addEventListener('error',function(e){var isAppError=e&&e.filename&&(e.filename.indexOf('app.js')!==-1||e.filename.indexOf('main.js')!==-1);if(isAppError&&e.message&&(e.message.indexOf('SyntaxError')!==-1||e.message.indexOf('Unexpected token')!==-1)){console.warn('[Self-Healing] Detected stale cached script issue, purging caches...');if('caches' in window){caches.keys().then(function(names){names.forEach(function(n){if(n.indexOf('ky-quiz')!==-1)caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(regs){regs.forEach(function(r){r.unregister();});});}}});</script>
 
-  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_21">
-  <link rel="stylesheet" href="css/base.css?v=20271123_v38_21">
-  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_21">
-  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_21">
-  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_21">
-  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_21">
+  <link rel="stylesheet" href="css/tokens.css?v=20271123_v38_22">
+  <link rel="stylesheet" href="css/base.css?v=20271123_v38_22">
+  <link rel="stylesheet" href="css/hub.css?v=20271123_v38_22">
+  <link rel="stylesheet" href="css/practice.css?v=20271123_v38_22">
+  <link rel="stylesheet" href="css/modals.css?v=20271123_v38_22">
+  <link rel="stylesheet" href="css/responsive.css?v=20271123_v38_22">
 </head>
 <body class="theme-dark">
   <!-- Top Global Header -->
@@ -971,6 +971,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=20271123_v38_21"></script>
+  <script type="module" src="js/main.js?v=20271123_v38_22"></script>
 </body>
 </html>

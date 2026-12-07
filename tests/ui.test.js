@@ -231,6 +231,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(html, /id="mobileAppTipBox"/);
 
     const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
+    assert.match(baseCss, /html\s*\{[\s\S]*overflow-x:\s*clip/);
     assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
     assert.match(baseCss, /body::before\s*\{[\s\S]*contain:\s*strict/);
     assert.match(baseCss, /\.card-vivid-hover/);
@@ -262,12 +263,15 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
     assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(respCss, /\.question-card\s*\{[\s\S]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[\s\S]*position:\s*static/);
     assert.match(respCss, /\.m-badge-count\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
     assert.match(respCss, /slide-down-sheet\s+160ms/);
     assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
 
     const practiceCss = fs.readFileSync(path.resolve('css/practice.css'), 'utf8');
+    assert.match(practiceCss, /#viewPractice\s*\{[\s\S]*overflow-x:\s*clip/);
+    assert.match(practiceCss, /\.explanation-panel\s*\{[\s\S]*scroll-margin-bottom:\s*84px/);
     assert.match(practiceCss, /\.is-correct-std\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-green-bg\)/);
     assert.match(practiceCss, /\.is-wrong-selected\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
 
@@ -299,7 +303,11 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const pvSrc = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
     assert.match(pvSrc, /DB\.questionsMap\s*&&\s*DB\.questionsMap\[qItem\.id\]/, 'exam_review 快照必须从原始题库回填答案与解析');
     assert.match(pvSrc, /practiceProgressBar/);
+    assert.match(pvSrc, /renderExplanationPanel\(q,\s*\{\s*immediate:\s*true\s*\}\)/, '切题必须同步即时隐藏旧解析防止 135ms 延迟坍塌弹跳');
     assert.equal(/offsetWidth/.test(pvSrc), false, 'animateCard 不应触发同步 offsetWidth 回流');
+    const pcSrc = fs.readFileSync(path.resolve('js/ui/practice-controls.js'), 'utf8');
+    assert.match(pcSrc, /\{\s*passive:\s*false\s*\}/, '水平锁定时 touchmove 需 passive:false 拦截斜向纵滚');
+    assert.match(pcSrc, /this\.auth\.closeUserMenu\(\)/, 'Escape 键应同步关闭用户下拉菜单');
     assert.match(html, /id="practiceProgressBar"/);
 
     const modalsSrc = fs.readFileSync(path.resolve('js/ui/modals.js'), 'utf8');
@@ -650,6 +658,36 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       } finally {
         globalThis.document.getElementById = origGetById;
         globalThis.document.documentElement = origDocEl;
+      }
+
+      // 11. renderQuestion 空题列表必须清空 #qOptions.dataset.qid、停掉计时器并同步重置解析面板
+      const emptyOpts = { dataset: { qid: 'Q_STALE' }, innerHTML: '<div>old</div>' };
+      const emptyPanel = { style: { display: 'flex' }, classList: { remove() {}, add() {} } };
+      let clearedTimer = false;
+      let explResetArgs = null;
+      const origClearInterval = globalThis.clearInterval;
+      globalThis.clearInterval = () => { clearedTimer = true; };
+      globalThis.document.getElementById = (id) => {
+        if (id === 'questionCard') return {};
+        if (id === 'qOptions') return emptyOpts;
+        if (id === 'explanationPanel') return emptyPanel;
+        return null;
+      };
+      try {
+        const emptyQApp = {
+          ...viewMethods,
+          state: { questions: [], currentIndex: 0, questionTimerTimer: 99 },
+          renderExplanationPanel(qArg, optArg) { explResetArgs = [qArg, optArg]; }
+        };
+        emptyQApp.renderQuestion();
+        assert.equal(emptyOpts.dataset.qid, '');
+        assert.equal(emptyOpts.innerHTML, '');
+        assert.equal(clearedTimer, true);
+        assert.equal(emptyQApp.state.questionTimerTimer, null);
+        assert.deepEqual(explResetArgs, [null, { immediate: true }]);
+      } finally {
+        globalThis.clearInterval = origClearInterval;
+        globalThis.document.getElementById = origGetById;
       }
     } finally {
       globalThis.document = origDocument;

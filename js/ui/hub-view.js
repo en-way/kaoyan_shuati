@@ -171,6 +171,9 @@ export const hubViewMethods = {
           const shortSub = this.getSubjectShortName(currentQ.part);
           this.updateBreadcrumb(`${shortSub} · ${currentQ.chapter}`);
         }
+        if (typeof this.updateModePillsUI === 'function') {
+          this.updateModePillsUI();
+        }
         this.renderQuestion();
       }
     } else if (viewName === 'mistakes') {

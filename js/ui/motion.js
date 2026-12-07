@@ -163,7 +163,10 @@ export function syncSlidingPill(container, activeSelector = '.active', instant =
     : null;
 
   if (!activeEl) {
-    if (indicator) indicator.style.opacity = '0';
+    if (indicator) {
+      indicator.style.opacity = '0';
+      indicator._positioned = false;
+    }
     return;
   }
 
@@ -192,6 +195,11 @@ export function syncSlidingPill(container, activeSelector = '.active', instant =
 
     container.classList.add('has-sliding-pill');
 
+    if (indicator._noTransRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(indicator._noTransRafId);
+      indicator._noTransRafId = null;
+    }
+
     if (skipAnim) {
       indicator.classList.add('no-transition');
     } else {
@@ -205,7 +213,8 @@ export function syncSlidingPill(container, activeSelector = '.active', instant =
     indicator._positioned = true;
 
     if (skipAnim && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
+      indicator._noTransRafId = requestAnimationFrame(() => {
+        indicator._noTransRafId = null;
         if (indicator && indicator.classList) {
           indicator.classList.remove('no-transition');
         }
