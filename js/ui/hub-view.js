@@ -5,6 +5,7 @@
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
 import { syncSlidingPill } from './motion.js';
+import { icon } from './icons.js';
 
 export const hubViewMethods = {
   // ================== 多题库/年份动态切换 UI（大厅卡片/胶囊切换栏） ==================
@@ -64,7 +65,7 @@ export const hubViewMethods = {
 
     switcher.innerHTML = `
       <div class="bank-pills-group" role="tablist" aria-label="切换年份题库">
-        <span class="bank-switcher-label">📚 题库切换:</span>
+        <span class="bank-switcher-label">${icon('library_books', { size: 15 })} 题库切换:</span>
         <div class="bank-pills-list">${pillsHtml}</div>
       </div>
     `;
@@ -141,23 +142,43 @@ export const hubViewMethods = {
       mDrawerBtn.style.display = viewName === 'practice' ? 'inline-flex' : 'none';
     }
     document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
-    document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-    document.querySelectorAll('.m-nav-item').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.remove('active');
+      if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('.m-nav-item').forEach(btn => {
+      btn.classList.remove('active');
+      if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-current');
+    });
 
     if (viewName === 'hub') {
       document.getElementById('viewHub').classList.add('active');
-      document.getElementById('navHubBtn').classList.add('active');
+      const dBtn = document.getElementById('navHubBtn');
+      if (dBtn) {
+        dBtn.classList.add('active');
+        if (typeof dBtn.setAttribute === 'function') dBtn.setAttribute('aria-current', 'page');
+      }
       const mBtn = document.getElementById('mNavHubBtn');
-      if (mBtn) mBtn.classList.add('active');
+      if (mBtn) {
+        mBtn.classList.add('active');
+        if (typeof mBtn.setAttribute === 'function') mBtn.setAttribute('aria-current', 'page');
+      }
       this.loadOverview();
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
         window.scrollTo(0, 0);
       }
     } else if (viewName === 'practice') {
       document.getElementById('viewPractice').classList.add('active');
-      document.getElementById('navPracticeBtn').classList.add('active');
+      const dBtn = document.getElementById('navPracticeBtn');
+      if (dBtn) {
+        dBtn.classList.add('active');
+        if (typeof dBtn.setAttribute === 'function') dBtn.setAttribute('aria-current', 'page');
+      }
       const mBtn = document.getElementById('mNavPracticeBtn');
-      if (mBtn) mBtn.classList.add('active');
+      if (mBtn) {
+        mBtn.classList.add('active');
+        if (typeof mBtn.setAttribute === 'function') mBtn.setAttribute('aria-current', 'page');
+      }
       if (!this.state.questions.length && !skipRender) {
         const firstSub = (this.state.overview && this.state.overview.subjects && this.state.overview.subjects[0]);
         const defaultPart = firstSub ? firstSub.name : '第一部分 马克思主义基本原理';
@@ -178,9 +199,16 @@ export const hubViewMethods = {
       }
     } else if (viewName === 'mistakes') {
       document.getElementById('viewMistakes').classList.add('active');
-      document.getElementById('navMistakesBtn').classList.add('active');
+      const dBtn = document.getElementById('navMistakesBtn');
+      if (dBtn) {
+        dBtn.classList.add('active');
+        if (typeof dBtn.setAttribute === 'function') dBtn.setAttribute('aria-current', 'page');
+      }
       const mBtn = document.getElementById('mNavMistakesBtn');
-      if (mBtn) mBtn.classList.add('active');
+      if (mBtn) {
+        mBtn.classList.add('active');
+        if (typeof mBtn.setAttribute === 'function') mBtn.setAttribute('aria-current', 'page');
+      }
       this.updateBreadcrumb('错题攻坚集');
       this.loadMistakes();
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -201,7 +229,19 @@ export const hubViewMethods = {
     document.getElementById('hubTotalQ').textContent = data.total_questions.toLocaleString();
     document.getElementById('hubAnsweredQ').textContent = data.total_answered.toLocaleString();
     document.getElementById('hubMistakesQ').textContent = data.total_mistakes.toLocaleString();
-    document.getElementById('hubAccuracyRate').textContent = `${data.overall_accuracy}%`;
+    const accEl = document.getElementById('hubAccuracyRate');
+    if (accEl) {
+      const hasAnswered = data.total_answered > 0;
+      const accNum = Number(data.overall_accuracy) || 0;
+      const tierClass = !hasAnswered
+        ? 'acc-empty'
+        : (accNum >= 80 ? 'acc-high' : (accNum >= 60 ? 'acc-mid' : 'acc-low'));
+      accEl.textContent = hasAnswered ? `${data.overall_accuracy}%` : '--';
+      if (accEl.classList) {
+        accEl.classList.remove('color-green', 'acc-empty', 'acc-high', 'acc-mid', 'acc-low');
+        accEl.classList.add(tierClass);
+      }
+    }
 
     if (typeof this.updateMistakeBadges === 'function') {
       this.updateMistakeBadges(data.total_mistakes);
@@ -237,6 +277,8 @@ export const hubViewMethods = {
         const fullName = sub.name.replace(/^第[一二三四五]部分\s*/, '');
         const shortName = this.getSubjectShortName(sub.name);
         btn.classList.toggle('active', isActive);
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
         btn.setAttribute('data-index', String(idx));
         btn.setAttribute('title', `${fullName} (${sub.answered}/${sub.total})`);
         const fullEl = btn.querySelector('.sub-tab-name-full');
@@ -257,6 +299,8 @@ export const hubViewMethods = {
       return `
         <button type="button"
                 class="subject-tab ${active}"
+                role="tab"
+                aria-selected="${active ? 'true' : 'false'}"
                 data-action="select-subject"
                 data-index="${idx}"
                 title="${escapeHtml(fullName)} (${escapeHtml(sub.answered)}/${escapeHtml(sub.total)})">
@@ -290,12 +334,14 @@ export const hubViewMethods = {
       const percent = ch.total > 0 ? Math.round((ch.answered / ch.total) * 100) : 0;
       const safePart = escapeHtml(currentSub.name);
       const safeChapter = escapeHtml(ch.name);
+      const chAccNum = Number(ch.accuracy) || 0;
+      const chAccTier = chAccNum >= 80 ? 'acc-high' : (chAccNum >= 60 ? 'acc-mid' : 'acc-low');
       const accBadge = ch.answered > 0
-        ? `<span class="ch-acc-badge">正确率 ${escapeHtml(ch.accuracy)}%</span>`
-        : `<span class="ch-acc-badge empty">未答</span>`;
+        ? `<span class="ch-acc-badge ${chAccTier}">正确率 ${escapeHtml(ch.accuracy)}%</span>`
+        : `<span class="ch-acc-badge empty acc-empty">未答</span>`;
 
       const mistakePill = ch.mistakes > 0
-        ? `<button type="button" class="btn-mistake-pill" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="mistakes_only">❌ 错题 (${escapeHtml(ch.mistakes)})</button>`
+        ? `<button type="button" class="btn-mistake-pill" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="mistakes_only">${icon('cancel', { size: 14 })} 错题 (${escapeHtml(ch.mistakes)})</button>`
         : '';
 
       return `
@@ -316,20 +362,20 @@ export const hubViewMethods = {
 
           <div class="chapter-actions-row">
             <button type="button" class="btn-card-primary btn-sheen" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="instant">
-              ⚡ 即时刷题
+              ${icon('bolt', { size: 16 })} 即时刷题
             </button>
             <button type="button" class="btn-card-secondary" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="exam">
-              📝 模考
+              ${icon('quiz', { size: 15 })} 模考
             </button>
             <button type="button" class="btn-card-secondary" data-action="start-practice" data-part="${safePart}" data-chapter="${safeChapter}" data-mode="recite">
-              📖 背题
+              ${icon('menu_book', { size: 15 })} 背题
             </button>
           </div>
 
           <div class="chapter-sub-actions">
             <div>${mistakePill}</div>
             <button type="button" class="btn-reset-ch" data-action="reset-chapter" data-part="${safePart}" data-chapter="${safeChapter}">
-              🔄 重置本章
+              ${icon('refresh', { size: 14 })} 重置本章
             </button>
           </div>
         </div>

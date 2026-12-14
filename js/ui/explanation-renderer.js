@@ -3,6 +3,7 @@
  * 消除移动端/单栏内嵌解析卡片 (#explanationPanel) 与桌面端右侧粘性解析面板 (#desktopSidePanel) 的重复渲染逻辑。
  */
 import { triggerOneShotClass, isMotionReduced } from './motion.js';
+import { icon } from './icons.js';
 
 /**
  * 计算当前状态下是否应展示答案与解析
@@ -34,7 +35,7 @@ export function populateExplanationFields(q, ids) {
 
   const srcWrap = document.getElementById(ids.srcWrapId);
   if (q.source) {
-    if (srcWrap) srcWrap.style.display = 'flex';
+    if (srcWrap) srcWrap.style.display = 'inline-flex';
     const srcText = document.getElementById(ids.srcTextId);
     if (srcText) srcText.textContent = q.source;
   } else if (srcWrap) {
@@ -126,9 +127,9 @@ export const explanationMethods = {
           const singleCnt = this.state.questions.filter(item => item.type === '单项选择题').length;
           const multiCnt = Math.max(0, this.state.questions.length - singleCnt);
           rulesEl.innerHTML = `
-            <div class="rule-item">✓ 本章单选 ${singleCnt} 题，每题 1 分</div>
-            <div class="rule-item">✓ 本章多选 ${multiCnt} 题，每题 2 分</div>
-            <div class="rule-item">✓ 支持点击题卡快速跳题检查</div>
+            <div class="rule-item">· 本章单选 ${singleCnt} 题，每题 1 分</div>
+            <div class="rule-item">· 本章多选 ${multiCnt} 题，每题 2 分</div>
+            <div class="rule-item">· 支持点击题卡快速跳题检查</div>
           `;
         }
       }
@@ -166,11 +167,11 @@ export const explanationMethods = {
             banner.style.display = 'flex';
             if (q.is_correct) {
               banner.className = 'side-result-banner is-correct';
-              if (resIcon) resIcon.textContent = '✓';
+              if (resIcon) resIcon.innerHTML = icon('check_circle', { size: 18 });
               if (resText) resText.textContent = `回答正确！你的选择: ${(q.user_selected || []).join('')}`;
             } else {
               banner.className = 'side-result-banner is-wrong';
-              if (resIcon) resIcon.textContent = '✗';
+              if (resIcon) resIcon.innerHTML = icon('error', { size: 18 });
               const selStr = (q.user_selected || []).join('') || '未作答';
               if (resText) resText.textContent = `回答错误。你的选择: ${selStr}，标准答案: ${q.answer || '—'}`;
             }
@@ -180,7 +181,7 @@ export const explanationMethods = {
         }
 
         const sideFlagIcon = document.getElementById('sideFlagIcon');
-        if (sideFlagIcon) sideFlagIcon.textContent = this.state.isFlagged ? '★' : '☆';
+        if (sideFlagIcon) sideFlagIcon.innerHTML = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 15 });
       }
     } else {
       if (active) active.style.display = 'none';

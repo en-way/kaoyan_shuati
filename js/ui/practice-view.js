@@ -5,6 +5,7 @@
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
 import { triggerOneShotClass, syncSlidingPill, animateScoreRing, isMotionReduced } from './motion.js';
+import { icon } from './icons.js';
 
 export const practiceViewMethods = {
   // ================== VIEW 2: PRACTICE STREAM ==================
@@ -78,9 +79,18 @@ export const practiceViewMethods = {
     const btnInstant = document.getElementById('modeBtnInstant');
     const btnExam = document.getElementById('modeBtnExam');
     const btnRecite = document.getElementById('modeBtnRecite');
-    if (btnInstant) btnInstant.classList.toggle('active', mode === 'instant');
-    if (btnExam) btnExam.classList.toggle('active', mode === 'exam');
-    if (btnRecite) btnRecite.classList.toggle('active', mode === 'recite');
+    if (btnInstant) {
+      btnInstant.classList.toggle('active', mode === 'instant');
+      if (typeof btnInstant.setAttribute === 'function') btnInstant.setAttribute('aria-pressed', mode === 'instant' ? 'true' : 'false');
+    }
+    if (btnExam) {
+      btnExam.classList.toggle('active', mode === 'exam');
+      if (typeof btnExam.setAttribute === 'function') btnExam.setAttribute('aria-pressed', mode === 'exam' ? 'true' : 'false');
+    }
+    if (btnRecite) {
+      btnRecite.classList.toggle('active', mode === 'recite');
+      if (typeof btnRecite.setAttribute === 'function') btnRecite.setAttribute('aria-pressed', mode === 'recite' ? 'true' : 'false');
+    }
     if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
       const modeGroup = document.querySelector('.mode-switch-group');
       if (modeGroup) syncSlidingPill(modeGroup, '.btn-mode-pill.active');
@@ -89,14 +99,14 @@ export const practiceViewMethods = {
     const mIcon = document.getElementById('mModePillIcon');
     const mText = document.getElementById('mModePillText');
     const modeMap = {
-      'instant': { icon: '⚡', text: '即做即判' },
-      'exam': { icon: '📝', text: '模考自测' },
-      'recite': { icon: '📖', text: '直接背题' },
-      'mistakes_only': { icon: '❌', text: '错题专训' },
-      'exam_review': { icon: '🔍', text: '模考复盘' }
+      'instant': { icon: 'bolt', text: '即做即判' },
+      'exam': { icon: 'quiz', text: '模考自测' },
+      'recite': { icon: 'menu_book', text: '直接背题' },
+      'mistakes_only': { icon: 'cancel', text: '错题专训' },
+      'exam_review': { icon: 'manage_search', text: '模考复盘' }
     };
-    const info = modeMap[mode] || { icon: '⚡', text: '做题模式' };
-    if (mIcon) mIcon.textContent = info.icon;
+    const info = modeMap[mode] || { icon: 'bolt', text: '做题模式' };
+    if (mIcon) mIcon.innerHTML = icon(info.icon, { size: 15 });
     if (mText) mText.textContent = info.text;
 
     ['Instant', 'Exam', 'Recite'].forEach(k => {
@@ -120,7 +130,7 @@ export const practiceViewMethods = {
     const btnExamSubmit = document.getElementById('btnExamSubmit');
     const drawerExam = document.getElementById('drawerExamSubmitBtn');
     if (btnExamSubmit) btnExamSubmit.style.display = (mode === 'exam') ? 'inline-flex' : 'none';
-    if (drawerExam) drawerExam.style.display = (mode === 'exam') ? 'block' : 'none';
+    if (drawerExam) drawerExam.style.display = (mode === 'exam') ? 'inline-flex' : 'none';
     const bottomBar = document.querySelector('.practice-bottom-bar');
     if (bottomBar) bottomBar.classList.toggle('exam-mode-active', mode === 'exam');
   },
@@ -205,16 +215,29 @@ export const practiceViewMethods = {
     const flagIcon = document.getElementById('flagIcon');
     const mFlagBtn = document.getElementById('mFlagBtn');
     const mFlagIcon = document.getElementById('mFlagIcon');
+    const flagIconMarkup = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 16 });
     if (this.state.isFlagged) {
-      if (flagBtn) flagBtn.classList.add('active');
-      if (flagIcon) flagIcon.textContent = '★';
-      if (mFlagBtn) mFlagBtn.classList.add('active');
-      if (mFlagIcon) mFlagIcon.textContent = '★';
+      if (flagBtn) {
+        flagBtn.classList.add('active');
+        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'true');
+      }
+      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
+      if (mFlagBtn) {
+        mFlagBtn.classList.add('active');
+        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'true');
+      }
+      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
     } else {
-      if (flagBtn) flagBtn.classList.remove('active');
-      if (flagIcon) flagIcon.textContent = '☆';
-      if (mFlagBtn) mFlagBtn.classList.remove('active');
-      if (mFlagIcon) mFlagIcon.textContent = '☆';
+      if (flagBtn) {
+        flagBtn.classList.remove('active');
+        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
+      if (mFlagBtn) {
+        mFlagBtn.classList.remove('active');
+        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
     }
 
     const mProgress = document.getElementById('mCardProgress');
@@ -270,6 +293,8 @@ export const practiceViewMethods = {
     if (optionsContainer && optionsContainer.dataset) {
       optionsContainer.dataset.qid = String(q.id || '');
     }
+    const isMulti = q.type === '多项选择题';
+    const hasSelection = this.state.selectedOptions.length > 0;
     optionsContainer.innerHTML = q.options.map(opt => {
       const isSelected = this.state.selectedOptions.includes(opt.key);
       let extraClass = isSelected ? 'selected' : '';
@@ -281,7 +306,11 @@ export const practiceViewMethods = {
       } else if (mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') {
         if (this.state.isEvaluated) {
           if (stdAns.includes(opt.key)) {
-            extraClass += justEvaluated ? ' is-correct-std just-evaluated' : ' is-correct-std';
+            if (isMulti && hasSelection && !isSelected) {
+              extraClass += ' is-missed-correct';
+            } else {
+              extraClass += justEvaluated ? ' is-correct-std just-evaluated' : ' is-correct-std';
+            }
           } else if (isSelected) {
             extraClass += justEvaluated ? ' is-wrong-selected just-evaluated' : ' is-wrong-selected';
           }
@@ -294,6 +323,11 @@ export const practiceViewMethods = {
         <div class="option-item ${extraClass}" role="${roleType}" tabindex="0" aria-checked="${isSelected ? 'true' : 'false'}" data-action="select-option" data-key="${safeKey}">
           <div class="option-key-badge">${safeKey}</div>
           <div class="option-text">${escapeHtml(opt.text)}</div>
+          <span class="option-status-slot" aria-hidden="true">
+            <span class="option-status-icon status-correct">${icon('check_circle', { size: 20 })}</span>
+            <span class="option-status-icon status-missed">${icon('add_circle_outline', { size: 17 })}<span>漏选</span></span>
+            <span class="option-status-icon status-wrong">${icon('cancel', { size: 20 })}</span>
+          </span>
         </div>
       `;
     }).join('');
@@ -363,6 +397,8 @@ export const practiceViewMethods = {
 
     const mode = this.state.practiceMode;
     const stdAns = q.answer || '';
+    const isMulti = q.type === '多项选择题';
+    const hasSelection = this.state.selectedOptions.length > 0;
 
     optionEls.forEach((optEl) => {
       const optKey = typeof optEl.getAttribute === 'function' ? optEl.getAttribute('data-key') : '';
@@ -376,18 +412,24 @@ export const practiceViewMethods = {
       optEl.classList.toggle('selected', isSelected);
 
       let isCorrectStd = false;
+      let isMissedCorrect = false;
       let isWrongSelected = false;
       if (mode === 'recite') {
         isCorrectStd = stdAns.includes(optKey);
       } else if ((mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') && this.state.isEvaluated) {
         if (stdAns.includes(optKey)) {
-          isCorrectStd = true;
+          if (isMulti && hasSelection && !isSelected) {
+            isMissedCorrect = true;
+          } else {
+            isCorrectStd = true;
+          }
         } else if (isSelected) {
           isWrongSelected = true;
         }
       }
 
       optEl.classList.toggle('is-correct-std', isCorrectStd);
+      optEl.classList.toggle('is-missed-correct', isMissedCorrect);
       optEl.classList.toggle('is-wrong-selected', isWrongSelected);
 
       if (justEvaluated && (isCorrectStd || isWrongSelected)) {
@@ -633,20 +675,33 @@ export const practiceViewMethods = {
     const flagIcon = document.getElementById('flagIcon');
     const mFlagBtn = document.getElementById('mFlagBtn');
     const mFlagIcon = document.getElementById('mFlagIcon');
+    const flagIconMarkup = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 16 });
     if (this.state.isFlagged) {
-      if (flagBtn) flagBtn.classList.add('active');
-      if (flagIcon) flagIcon.textContent = '★';
-      if (mFlagBtn) mFlagBtn.classList.add('active');
-      if (mFlagIcon) mFlagIcon.textContent = '★';
+      if (flagBtn) {
+        flagBtn.classList.add('active');
+        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'true');
+      }
+      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
+      if (mFlagBtn) {
+        mFlagBtn.classList.add('active');
+        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'true');
+      }
+      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
     } else {
-      if (flagBtn) flagBtn.classList.remove('active');
-      if (flagIcon) flagIcon.textContent = '☆';
-      if (mFlagBtn) mFlagBtn.classList.remove('active');
-      if (mFlagIcon) mFlagIcon.textContent = '☆';
+      if (flagBtn) {
+        flagBtn.classList.remove('active');
+        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
+      if (mFlagBtn) {
+        mFlagBtn.classList.remove('active');
+        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
     }
 
     const sideFlagIcon = document.getElementById('sideFlagIcon');
-    if (sideFlagIcon) sideFlagIcon.textContent = this.state.isFlagged ? '★' : '☆';
+    if (sideFlagIcon) sideFlagIcon.innerHTML = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 15 });
 
     triggerOneShotClass(flagIcon, 'flag-icon-pop', 280);
     triggerOneShotClass(mFlagIcon, 'flag-icon-pop', 280);
@@ -719,15 +774,17 @@ export const practiceViewMethods = {
     if (listContainer) {
       listContainer.innerHTML = data.results.map(r => {
         const rowClass = r.is_correct ? 'row-correct' : 'row-wrong';
-        const icon = r.is_correct ? '<span style="color:var(--accent-green)">✓</span>' : '<span style="color:var(--accent-coral)">✗</span>';
+        const rowIcon = r.is_correct
+          ? `<span class="report-row-icon">${icon('check_circle', { size: 15 })}</span>`
+          : `<span class="report-row-icon">${icon('cancel', { size: 15 })}</span>`;
         const scoreTag = r.is_correct
-          ? `<strong style="color:var(--accent-green);font-size:12px;margin-left:6px;">+${r.score_earned}分</strong>`
-          : `<span style="color:var(--accent-coral);font-size:12px;margin-left:6px;">+0分</span>`;
+          ? `<strong class="report-score-tag">+${r.score_earned}分</strong>`
+          : `<span class="report-score-tag">+0分</span>`;
         return `
           <div class="report-row ${rowClass}">
-            <span>${icon} <strong>第 ${escapeHtml(r.num)} 题</strong> (${escapeHtml(r.type)} ${escapeHtml(r.max_score)}分) ${scoreTag}</span>
-            <span>你的选择: <code>${escapeHtml(r.user_ans)}</code></span>
-            <span>正确答案: <strong style="color:var(--accent-green)">${escapeHtml(r.standard_ans)}</strong></span>
+            <span>${rowIcon} <strong>第 ${escapeHtml(r.num)} 题</strong> (${escapeHtml(r.type)} ${escapeHtml(r.max_score)}分) ${scoreTag}</span>
+            <span>你的选择: <code class="report-ans-code">${escapeHtml(r.user_ans)}</code></span>
+            <span>正确答案: <strong class="report-std-ans">${escapeHtml(r.standard_ans)}</strong></span>
           </div>
         `;
       }).join('');
@@ -775,8 +832,23 @@ export const practiceViewMethods = {
   // ================== QUESTION PALETTE & DRAWER ==================
   generatePaletteGridHtml() {
     const mode = this.state.practiceMode;
+    const questions = this.state.questions || [];
+    const distinctTypes = new Set(questions.map(item => item && item.type).filter(Boolean));
+    const showTypeHeaders = distinctTypes.size > 1;
+    const parts = [];
+    let prevType = null;
 
-    return this.state.questions.map((q, idx) => {
+    for (let idx = 0; idx < questions.length; idx++) {
+      const q = questions[idx];
+      if (showTypeHeaders && q.type && q.type !== prevType) {
+        prevType = q.type;
+        let runCount = 0;
+        for (let k = idx; k < questions.length && questions[k].type === q.type; k++) {
+          runCount++;
+        }
+        parts.push(`<div class="grid-section-header"><span>${escapeHtml(q.type)}</span><span>${runCount} 题</span></div>`);
+      }
+
       let stateClass = '';
       if (idx === this.state.currentIndex) stateClass += ' current';
       if (q.is_flagged) stateClass += ' is-flagged';
@@ -796,12 +868,14 @@ export const practiceViewMethods = {
       }
 
       const safeNum = escapeHtml(q.num);
-      return `
-        <button type="button" class="grid-q-btn ${stateClass}" data-action="jump-question" data-index="${idx}" title="第 ${safeNum} 题">
+      parts.push(`
+        <button type="button" class="grid-q-btn ${stateClass}" data-action="jump-question" data-index="${idx}" title="第 ${safeNum} 题 (${escapeHtml(q.type || '')})">
           ${safeNum}
         </button>
-      `;
-    }).join('');
+      `);
+    }
+
+    return parts.join('');
   },
 
   updateDrawerIfOpen() {

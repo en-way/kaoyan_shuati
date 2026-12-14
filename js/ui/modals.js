@@ -5,6 +5,7 @@
 import { KY_CONFIG } from '../config.js';
 import { DB } from '../state/store.js';
 import { syncSlidingPill } from './motion.js';
+import { icon, stripLeadingEmoji } from './icons.js';
 
 export const modalMethods = {
   _lastFocusedEl: null,
@@ -273,58 +274,111 @@ export const modalMethods = {
     }
   },
 
-  // ================== 双主题（柔和暗黑 + 浅色护眼纸感）切换与持久化引擎 ==================
+  // ================== Material 3 双主题与跟随系统 (light | dark | system) ==================
+  _resolveEffectiveTheme(pref) {
+    if (pref === 'light') return 'light';
+    if (pref === 'dark') return 'dark';
+    const prefersDark = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return prefersDark ? 'dark' : 'light';
+  },
+
   initTheme() {
-    let saved = 'dark';
+    let saved = 'system';
     try {
       if (typeof localStorage !== 'undefined') {
-        saved = localStorage.getItem(KY_CONFIG.STORAGE_KEYS.THEME) || 'dark';
+        const raw = localStorage.getItem(KY_CONFIG.STORAGE_KEYS.THEME);
+        if (raw === 'light' || raw === 'dark' || raw === 'system') {
+          saved = raw;
+        }
       }
     } catch (_) {}
+
+    if (
+      !this._systemThemeListenerBound
+      && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+    ) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = () => {
+        if (this.state && this.state.themePref === 'system') {
+          this.setTheme('system', true);
+        }
+      };
+      if (mq && typeof mq.addEventListener === 'function') {
+        this._systemThemeListenerBound = true;
+        mq.addEventListener('change', onSystemThemeChange);
+      } else if (mq && typeof mq.addListener === 'function') {
+        this._systemThemeListenerBound = true;
+        mq.addListener(onSystemThemeChange);
+      }
+    }
+
     this.setTheme(saved, true);
   },
 
   setTheme(theme, silent = false, originEvent = null) {
-    const target = theme === 'light' ? 'light' : 'dark';
-    const prevTheme = this.state.theme;
-    this.state.theme = target;
+    const pref = (theme === 'light' || theme === 'dark' || theme === 'system') ? theme : 'system';
+    const effective = this._resolveEffectiveTheme(pref);
+    const prevEffective = this.state.theme;
+    this.state.themePref = pref;
+    this.state.theme = effective;
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(KY_CONFIG.STORAGE_KEYS.THEME, target);
+        localStorage.setItem(KY_CONFIG.STORAGE_KEYS.THEME, pref);
       }
     } catch (_) {}
 
     const applyThemeDom = () => {
       if (typeof document === 'undefined') return;
-      document.documentElement.setAttribute('data-theme', target);
+      document.documentElement.setAttribute('data-theme', effective);
       if (document.body) {
-        document.body.setAttribute('data-theme', target);
-        document.body.classList.toggle('theme-light', target === 'light');
-        document.body.classList.toggle('theme-dark', target === 'dark');
+        document.body.setAttribute('data-theme', effective);
+        document.body.classList.toggle('theme-light', effective === 'light');
+        document.body.classList.toggle('theme-dark', effective === 'dark');
       }
 
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', target === 'light' ? '#FBF9F4' : '#0A1413');
+        metaTheme.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
       }
       const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (metaAppleStatus) {
-        metaAppleStatus.setAttribute('content', target === 'light' ? 'default' : 'black-translucent');
+        metaAppleStatus.setAttribute('content', effective === 'dark' ? 'black-translucent' : 'default');
       }
 
+      const toggleBtn = document.getElementById('btnThemeToggle');
       const iconEl = document.getElementById('themeToggleIcon');
       const textEl = document.getElementById('themeToggleText');
-      if (iconEl) iconEl.textContent = target === 'light' ? '🌙' : '☀️';
-      if (textEl) textEl.textContent = target === 'light' ? '暗黑' : '护眼';
+      const toggleIconName = pref === 'system'
+        ? 'brightness_auto'
+        : (pref === 'dark' ? 'dark_mode' : 'light_mode');
+      const toggleLabel = pref === 'system'
+        ? '自动'
+        : (pref === 'dark' ? '深色' : '浅色');
+      const toggleTitle = pref === 'system'
+        ? `外观：跟随系统（当前${effective === 'dark' ? '深色' : '浅色'}），点击切换`
+        : `外观：${pref === 'dark' ? '深色' : '浅色'}模式，点击切换`;
+      if (iconEl) iconEl.innerHTML = icon(toggleIconName, { size: 17 });
+      if (textEl) textEl.textContent = toggleLabel;
+      if (toggleBtn) {
+        toggleBtn.setAttribute('title', toggleTitle);
+        toggleBtn.setAttribute('aria-label', toggleTitle);
+      }
 
-      const curLabel = target === 'light' ? '浅色护眼 (纸感)' : '柔和暗黑 (默认)';
+      const curLabel = pref === 'system'
+        ? `跟随系统 (${effective === 'dark' ? '深色' : '浅色'})`
+        : (effective === 'light' ? '浅色外观' : '深色外观');
       document.querySelectorAll('.m-theme-cur-label').forEach(el => {
         el.textContent = curLabel;
       });
 
       document.querySelectorAll('.theme-seg-btn').forEach(btn => {
         const opt = btn.getAttribute('data-theme-opt');
-        btn.classList.toggle('active', opt === target);
+        const active = opt === pref;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       document.querySelectorAll('.theme-segmented').forEach(seg => {
         syncSlidingPill(seg, '.theme-seg-btn.active', Boolean(silent));
@@ -336,7 +390,7 @@ export const modalMethods = {
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const canViewTransition = !silent
-      && prevTheme !== target
+      && prevEffective !== effective
       && isDesktopWide
       && motionMode === 'full'
       && !reducedMotion
@@ -385,12 +439,19 @@ export const modalMethods = {
     }
 
     if (!silent && typeof this.showToast === 'function') {
-      this.showToast(target === 'light' ? '☀️ 已切换为「浅色护眼纸感」主题' : '🌙 已切换为「柔和暗黑」主题');
+      const msg = pref === 'system'
+        ? `已切换为跟随系统外观（当前${effective === 'dark' ? '深色' : '浅色'}）`
+        : (effective === 'light' ? '已切换为浅色外观' : '已切换为深色外观');
+      this.showToast(msg, 'info');
     }
   },
 
   toggleTheme(originEvent = null) {
-    const next = this.state.theme === 'light' ? 'dark' : 'light';
+    const pref = this.state.themePref || 'system';
+    const sysDark = this._resolveEffectiveTheme('system') === 'dark';
+    const order = sysDark ? ['system', 'light', 'dark'] : ['system', 'dark', 'light'];
+    const idx = order.indexOf(pref);
+    const next = order[(idx + 1) % order.length];
     this.setTheme(next, false, originEvent);
   },
 
@@ -437,7 +498,9 @@ export const modalMethods = {
 
     document.querySelectorAll('.font-seg-btn').forEach(btn => {
       const opt = btn.getAttribute('data-font-opt');
-      btn.classList.toggle('active', opt === target);
+      const active = opt === target;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     document.querySelectorAll('.font-size-segmented').forEach(seg => {
       syncSlidingPill(seg, '.font-seg-btn.active', Boolean(silent));
@@ -487,7 +550,20 @@ export const modalMethods = {
     }
     const toast = document.createElement('div');
     toast.className = `app-toast toast-${type}`;
-    toast.textContent = message;
+    const iconNameMap = {
+      success: 'check_circle',
+      warning: 'warning',
+      error: 'error',
+      info: 'info'
+    };
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'toast-icon';
+    iconSpan.innerHTML = icon(iconNameMap[type] || 'info', { size: 17 });
+    const textSpan = document.createElement('span');
+    textSpan.className = 'toast-text';
+    textSpan.textContent = stripLeadingEmoji(String(message || ''));
+    toast.appendChild(iconSpan);
+    toast.appendChild(textSpan);
     container.appendChild(toast);
 
     if (typeof requestAnimationFrame === 'function') {
@@ -661,11 +737,11 @@ export const modalMethods = {
     const titleEl = document.getElementById('pwaActionTitle');
     const subEl = document.getElementById('pwaActionSub');
     if (standalone) {
-      if (iconEl) iconEl.textContent = '🔄';
+      if (iconEl) iconEl.innerHTML = icon('refresh', { size: 22 });
       if (titleEl) titleEl.textContent = '检查应用版本与离线缓存';
       if (subEl) subEl.textContent = '检测最新题库资源并查看当前离线可用状态';
     } else {
-      if (iconEl) iconEl.textContent = '📲';
+      if (iconEl) iconEl.innerHTML = icon('install_mobile', { size: 22 });
       if (titleEl) titleEl.textContent = '下载安装到手机桌面 (App)';
       if (subEl) subEl.textContent = '一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题';
     }
@@ -728,9 +804,9 @@ export const modalMethods = {
 
     const isIOS = /iphone|ipad|ipod/.test(ua);
     if (isIOS) {
-      this.showToast('🍎 iPhone/iPad：请点击 Safari 底部「分享 📤」-> 选择「添加到主屏幕 ➕」', 'info', 5200);
+      this.showToast('iPhone/iPad：请点击 Safari 底部「分享」-> 选择「添加到主屏幕」', 'info', 5200);
     } else {
-      this.showToast('📱 请点击浏览器右上角菜单「⋮」-> 选择「安装应用 / 添加到主屏幕」', 'info', 4800);
+      this.showToast('请点击浏览器右上角菜单「⋮」-> 选择「安装应用 / 添加到主屏幕」', 'info', 4800);
     }
   },
 

@@ -5,6 +5,7 @@ import { KY_CONFIG } from '../config.js';
 import { KyApi } from '../api.js';
 import { DB } from '../state/store.js';
 import { syncSlidingPill, isMotionReduced } from '../ui/motion.js';
+import { icon } from '../ui/icons.js';
 
 function safeStorageSet(key, val) {
   try {
@@ -46,7 +47,7 @@ export function createAuthUiMethods(getApp) {
         if (mUserNickname) mUserNickname.textContent = displayName;
         if (mUserAccount) mUserAccount.textContent = accountTag;
       } else {
-        if (btnOpenAuth) btnOpenAuth.style.display = 'inline-block';
+        if (btnOpenAuth) btnOpenAuth.style.display = 'inline-flex';
         if (userLoggedInBlock) userLoggedInBlock.style.display = 'none';
 
         if (mUserNotLoggedIn) mUserNotLoggedIn.style.display = 'flex';
@@ -94,63 +95,67 @@ export function createAuthUiMethods(getApp) {
 
       if (this.isSyncing) {
         const syncingLabel = this.retryStatusText || '保存中...';
+        const syncSvg = icon('sync', { size: 16 });
         if (btnUploadCloud) {
           btnUploadCloud.classList.add('syncing');
           btnUploadCloud.classList.remove('dirty', 'network-weak');
         }
-        if (desktopSyncIcon) desktopSyncIcon.textContent = '🔄';
+        if (desktopSyncIcon) desktopSyncIcon.innerHTML = syncSvg;
         if (desktopSyncText) desktopSyncText.textContent = syncingLabel;
 
         if (mBtnUploadCloud) {
           mBtnUploadCloud.classList.add('syncing');
           mBtnUploadCloud.classList.remove('dirty', 'network-weak');
         }
-        if (mCloudUploadIcon) mCloudUploadIcon.textContent = '🔄';
+        if (mCloudUploadIcon) mCloudUploadIcon.innerHTML = syncSvg;
         if (mCloudUploadText) mCloudUploadText.textContent = syncingLabel;
         if (mUserSyncStatus) mUserSyncStatus.textContent = this.retryStatusText ? `正在重试同步 (${this.retryStatusText})...` : '正在保存至云端...';
       } else if (this.isNetworkWeak) {
+        const weakSvg = icon('cloud_off', { size: 16 });
         if (btnUploadCloud) {
           btnUploadCloud.classList.remove('syncing');
           btnUploadCloud.classList.add('dirty', 'network-weak');
         }
-        if (desktopSyncIcon) desktopSyncIcon.textContent = '⚠️';
+        if (desktopSyncIcon) desktopSyncIcon.innerHTML = weakSvg;
         if (desktopSyncText) desktopSyncText.textContent = '待同步 (网络弱)';
 
         if (mBtnUploadCloud) {
           mBtnUploadCloud.classList.remove('syncing');
           mBtnUploadCloud.classList.add('dirty', 'network-weak');
         }
-        if (mCloudUploadIcon) mCloudUploadIcon.textContent = '⚠️';
+        if (mCloudUploadIcon) mCloudUploadIcon.innerHTML = weakSvg;
         if (mCloudUploadText) mCloudUploadText.textContent = '待同步 (网络弱)';
         if (mUserSyncStatus) mUserSyncStatus.textContent = '网络较弱，答题已暂存本地 (点击补传)';
-        if (menuSyncTime) menuSyncTime.textContent = `上次保存: ${timeStr} (⚠️ 弱网待同步)`;
+        if (menuSyncTime) menuSyncTime.textContent = `上次保存: ${timeStr} (弱网待同步)`;
       } else if (this.isDirty) {
+        const uploadSvg = icon('cloud_upload', { size: 16 });
         if (btnUploadCloud) {
           btnUploadCloud.classList.remove('syncing', 'network-weak');
           btnUploadCloud.classList.add('dirty');
         }
-        if (desktopSyncIcon) desktopSyncIcon.textContent = '🟡';
+        if (desktopSyncIcon) desktopSyncIcon.innerHTML = uploadSvg;
         if (desktopSyncText) desktopSyncText.textContent = '保存云端';
 
         if (mBtnUploadCloud) {
           mBtnUploadCloud.classList.remove('syncing', 'network-weak');
           mBtnUploadCloud.classList.add('dirty');
         }
-        if (mCloudUploadIcon) mCloudUploadIcon.textContent = '🟡';
+        if (mCloudUploadIcon) mCloudUploadIcon.innerHTML = uploadSvg;
         if (mCloudUploadText) mCloudUploadText.textContent = '保存云端';
         if (mUserSyncStatus) mUserSyncStatus.textContent = '本地有新答题，点击上传保存';
         if (menuSyncTime) menuSyncTime.textContent = `上次保存: ${timeStr} (有未上传)`;
       } else {
+        const doneSvg = icon('cloud_done', { size: 16 });
         if (btnUploadCloud) {
           btnUploadCloud.classList.remove('syncing', 'dirty', 'network-weak');
         }
-        if (desktopSyncIcon) desktopSyncIcon.textContent = '☁️';
+        if (desktopSyncIcon) desktopSyncIcon.innerHTML = doneSvg;
         if (desktopSyncText) desktopSyncText.textContent = '已存云端';
 
         if (mBtnUploadCloud) {
           mBtnUploadCloud.classList.remove('syncing', 'dirty', 'network-weak');
         }
-        if (mCloudUploadIcon) mCloudUploadIcon.textContent = '☁️';
+        if (mCloudUploadIcon) mCloudUploadIcon.innerHTML = doneSvg;
         if (mCloudUploadText) mCloudUploadText.textContent = '上传云端';
         if (mUserSyncStatus) mUserSyncStatus.textContent = `云端已保存 (${timeStr})`;
         if (menuSyncTime) menuSyncTime.textContent = `上次保存: ${timeStr}`;

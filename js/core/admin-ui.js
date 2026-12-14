@@ -3,6 +3,7 @@
  */
 import { KyApi } from '../api.js';
 import { KY_CONFIG } from '../config.js';
+import { icon, stripLeadingEmoji } from '../ui/icons.js';
 
 const ADMIN_SECRET_KEY = 'kaoyan_admin_secret_saved';
 
@@ -115,13 +116,13 @@ export function createAdminUiMethods(getApp) {
         if (clearLink) clearLink.style.display = 'inline';
 
         if (notice) {
-          notice.textContent = data.message || '✅ 密钥有效！';
+          notice.textContent = stripLeadingEmoji(data.message || '密钥有效！');
           notice.className = 'auth-notice success';
           notice.style.display = 'block';
         }
       } catch (err) {
         if (notice) {
-          notice.textContent = `❌ ${err.message}`;
+          notice.textContent = stripLeadingEmoji(err.message || '密钥校验失败');
           notice.className = 'auth-notice error';
           notice.style.display = 'block';
         }
@@ -215,7 +216,7 @@ export function createAdminUiMethods(getApp) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = '⚡ 生成 6 位重置验证码';
+          submitBtn.innerHTML = `${icon('bolt', { size: 17 })} 生成 6 位重置验证码`;
         }
       }
     },

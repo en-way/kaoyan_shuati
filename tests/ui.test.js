@@ -7,6 +7,7 @@ import { DB } from '../js/state/store.js';
 import { viewMethods } from '../js/ui/views.js';
 import { modalMethods } from '../js/ui/modals.js';
 import { escapeHtml } from '../js/ui/sanitize.js';
+import { ICON_NAMES, icon, stripLeadingEmoji } from '../js/ui/icons.js';
 import { createAuthController } from '../js/core/sync.js';
 
 const UI_DIR = path.resolve('js/ui');
@@ -154,7 +155,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       'js/core/admin-ui.js',
       'js/core/cloud-sync.js',
       'js/ui/practice-controls.js',
-      'js/ui/motion.js'
+      'js/ui/motion.js',
+      'js/ui/icons.js'
     ]) {
       assert.ok(cleanedPaths.includes(splitMod), `sw.js 预缓存应包含拆分模块 ${splitMod}`);
     }
@@ -166,8 +168,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(manifest.id, '/');
     assert.equal(manifest.start_url, '/');
     assert.equal(manifest.scope, '/');
-    assert.equal(manifest.background_color, '#0A1413');
-    assert.equal(manifest.theme_color, '#0A1413');
+    assert.equal(manifest.background_color, '#F8FAFD');
+    assert.equal(manifest.theme_color, '#F8FAFD');
     assert.equal(manifest.orientation, 'any');
   });
 
@@ -178,32 +180,37 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const inlineCode = scriptMatch[1];
     assert.match(inlineCode, /try\s*\{[\s\S]*\}\s*catch\s*\(/);
     assert.match(inlineCode, /kaoyan_theme_2027/);
-    assert.match(inlineCode, /data-theme['"],\s*['"]light['"]/);
-    assert.match(inlineCode, /#FBF9F4/i);
+    assert.match(inlineCode, /prefers-color-scheme:\s*dark/);
+    assert.match(inlineCode, /data-theme/);
+    assert.match(inlineCode, /#F8FAFD/i);
+    assert.match(inlineCode, /#131314/i);
     assert.match(inlineCode, /dataset\.motion/);
     assert.match(inlineCode, /apple-mobile-web-app-status-bar-style/);
 
     const tokensCss = fs.readFileSync(path.resolve('css/tokens.css'), 'utf8');
-    assert.match(tokensCss, /html\[data-theme="light"\][\s\S]*?#FBF9F4/i);
-    assert.match(tokensCss, /--grad-brand:/);
-    assert.match(tokensCss, /--grad-mesh:/);
-    assert.match(tokensCss, /--shadow-brand:/);
+    assert.match(tokensCss, /html\[data-theme="light"\][\s\S]*?#F8FAFD/i);
+    assert.match(tokensCss, /html\[data-theme="dark"\][\s\S]*?#131314/i);
+    assert.match(tokensCss, /--md-primary:\s*#0B57D0/i);
+    assert.match(tokensCss, /--md-primary:\s*#A8C7FA/i);
+    assert.match(tokensCss, /--grad-brand:\s*var\(--md-primary\)/);
+    assert.match(tokensCss, /--grad-mesh:\s*none/);
+    assert.match(tokensCss, /--shadow-brand:\s*none/);
     assert.match(tokensCss, /html\[data-motion="lite"\]/);
     assert.match(tokensCss, /html\[data-motion="off"\]/);
     assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
     for (const kf of [
       'staggerIn', 'q-slide-next', 'q-slide-prev', 'tab-fade-in', 'nudge-correct',
       'shake', 'modal-in', 'modal-out', 'slide-up-sheet', 'slide-down-sheet',
-      'row-exiting', 'themeReveal', 'viewFadeSlideIn', 'cardRevealUp', 'cardExitOut',
+      'row-exiting', 'themeReveal', 'viewFadeSlideIn',
       'panelFadeIn', 'popoverIn', 'popoverOut', 'panelFadeOut', 'optionPop',
       'starPop', 'badgeBump', 'contentRefresh'
     ]) {
       assert.match(tokensCss, new RegExp(`@keyframes\\s+${kf}`), `css/tokens.css 缺失关键帧 ${kf}`);
     }
     assert.match(tokensCss, /\.anim-slide-left[\s\S]*backwards/);
-    assert.match(tokensCss, /@keyframes\s+nudge-correct\s*\{[\s\S]*?\}\s*@keyframes/);
-    assert.equal(/@keyframes\s+nudge-correct\s*\{[^}]*box-shadow/.test(tokensCss), false, 'nudge-correct 不应动画 box-shadow');
+    assert.equal(/@keyframes\s+nudge-correct\s*\{[\s\S]*?box-shadow[\s\S]*?\}/.test(tokensCss.slice(tokensCss.indexOf('@keyframes nudge-correct'), tokensCss.indexOf('@keyframes shake'))), false, 'nudge-correct 不应动画 box-shadow');
     assert.match(tokensCss, /animation:\s*themeReveal\s+320ms/);
+    assert.match(tokensCss, /prefers-reduced-motion:\s*reduce[\s\S]*::view-transition-new\(root\)/);
   });
 
   await t.test('CI 工作流、云同步安全、移动端防遮挡/退场动画、Standalone PWA 与状态机防回归校验', () => {
@@ -233,7 +240,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const baseCss = fs.readFileSync(path.resolve('css/base.css'), 'utf8');
     assert.match(baseCss, /html\s*\{[\s\S]*overflow-x:\s*clip/);
     assert.match(baseCss, /overscroll-behavior-y:\s*contain/);
-    assert.match(baseCss, /body::before\s*\{[\s\S]*contain:\s*strict/);
+    assert.equal(/body::before/i.test(baseCss), false, 'M3 重构后不应保留 body::before 渐变网格');
+    assert.equal(/\.btn-sheen::after/i.test(baseCss), false, 'M3 重构后不应保留 .btn-sheen::after 扫光');
+    assert.equal(/\.progress-shimmer::after/i.test(baseCss), false, 'M3 重构后不应保留 .progress-shimmer::after 无限流光');
     assert.match(baseCss, /\.card-vivid-hover/);
     assert.match(baseCss, /\.btn-sheen/);
     assert.match(baseCss, /\.progress-shimmer/);
@@ -245,6 +254,23 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(baseCss, /\.view-section\.active\s*\{[\s\S]*viewFadeSlideIn[\s\S]*backwards/);
     assert.match(baseCss, /\.sliding-pill-indicator/);
     assert.match(baseCss, /\.user-dropdown-menu\.is-closing/);
+
+    // Material Symbols SVG Sprite 双向完整契约 & 零界面 emoji 校验
+    for (const iconName of ICON_NAMES) {
+      assert.ok(html.includes(`id="i-${iconName}"`), `index.html SVG sprite 缺失 <symbol id="i-${iconName}">`);
+    }
+    const htmlUseMatches = [...html.matchAll(/<use\s+href="#i-([a-z0-9_]+)"/g)];
+    assert.ok(htmlUseMatches.length > 0, 'index.html 应包含 Material Symbols <use> 引用');
+    for (const m of htmlUseMatches) {
+      assert.ok(ICON_NAMES.includes(m[1]), `index.html 引用了未注册的图标 #i-${m[1]}`);
+    }
+    const emojiRe = /\p{Extended_Pictographic}/u;
+    assert.equal(emojiRe.test(html), false, 'index.html 重构后不应残留图标 emoji');
+    const adminUiSrc = fs.readFileSync(path.resolve('js/core/admin-ui.js'), 'utf8');
+    assert.equal(emojiRe.test(adminUiSrc.replace(/showToast\([^)]*\)/g, '')), false, 'admin-ui.js DOM 渲染区不应残留原始 emoji');
+    assert.match(html, /data-theme-opt="light"/);
+    assert.match(html, /data-theme-opt="dark"/);
+    assert.match(html, /data-theme-opt="system"/);
 
     for (const cssFile of fs.readdirSync(path.resolve('css')).filter(f => f.endsWith('.css'))) {
       const cssBody = fs.readFileSync(path.resolve('css', cssFile), 'utf8');
@@ -263,17 +289,22 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
     assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
-    assert.match(respCss, /\.question-card\s*\{[\s\S]*min-height:\s*clamp\(/);
-    assert.match(respCss, /\.practice-bottom-bar\s*\{[\s\S]*position:\s*static/);
-    assert.match(respCss, /\.m-badge-count\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
+    assert.match(respCss, /\.subject-tab:nth-of-type\(4\),\s*\.subject-tab:nth-of-type\(5\)/, '移动端科目网格必须使用 :nth-of-type 避开隐藏滑块节点');
+    assert.equal(/\.subject-tab:nth-child\([45]\)/.test(respCss), false, '禁止回退到受隐藏滑块干扰的 :nth-child(4/5)');
+    assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
+    assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);
+    assert.match(respCss, /\.m-badge-count\s*\{[^}]*var\(--btn-solid-coral-bg\)/);
     assert.match(respCss, /slide-down-sheet\s+160ms/);
     assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)/);
 
     const practiceCss = fs.readFileSync(path.resolve('css/practice.css'), 'utf8');
-    assert.match(practiceCss, /#viewPractice\s*\{[\s\S]*overflow-x:\s*clip/);
-    assert.match(practiceCss, /\.explanation-panel\s*\{[\s\S]*scroll-margin-bottom:\s*84px/);
-    assert.match(practiceCss, /\.is-correct-std\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-green-bg\)/);
-    assert.match(practiceCss, /\.is-wrong-selected\s+\.option-key-badge\s*\{[\s\S]*?var\(--btn-solid-coral-bg\)/);
+    assert.match(practiceCss, /#viewPractice\s*\{[^}]*overflow-x:\s*clip/);
+    assert.match(practiceCss, /\.explanation-panel\s*\{[^}]*scroll-margin-bottom:\s*96px/);
+    assert.match(practiceCss, /\.option-status-icon/);
+    assert.match(practiceCss, /\.option-status-slot/);
+    assert.match(practiceCss, /\.option-item\.is-missed-correct/);
+    assert.match(practiceCss, /\.is-correct-std\s+\.option-key-badge\s*\{[^}]*var\(--md-badge-correct-bg\)/);
+    assert.match(practiceCss, /\.is-wrong-selected\s+\.option-key-badge\s*\{[^}]*var\(--md-badge-wrong-bg\)/);
 
     const modalsCss = fs.readFileSync(path.resolve('css/modals.css'), 'utf8');
     assert.match(modalsCss, /#confirmDialogModal\s*\{[\s\S]*z-index:\s*1100/);
@@ -688,6 +719,148 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       } finally {
         globalThis.clearInterval = origClearInterval;
         globalThis.document.getElementById = origGetById;
+      }
+
+      // 12. stripLeadingEmoji / icon() 工具、桌面三态循环与多选漏选/答题卡分组回归测试
+      assert.equal(stripLeadingEmoji('🎉 已切换至新版题库'), '已切换至新版题库');
+      assert.equal(stripLeadingEmoji('⚠️ 网络较弱'), '网络较弱');
+      assert.equal(stripLeadingEmoji('👋🏽 欢迎回来'), '欢迎回来');
+      assert.equal(stripLeadingEmoji('🇨🇳 政治刷题'), '政治刷题');
+      assert.equal(stripLeadingEmoji('1️⃣ 第一步'), '第一步');
+      assert.equal(stripLeadingEmoji('纯文本消息'), '纯文本消息');
+      assert.match(icon('check_circle', { size: 20 }), /<svg[^>]*width="20"[^>]*><use href="#i-check_circle"><\/use><\/svg>/);
+      assert.match(icon('unknown_icon_xyz', { size: 16 }), /href="#i-info"/);
+
+      // 答题卡单/多选分组标题校验
+      const paletteApp = {
+        ...viewMethods,
+        state: {
+          practiceMode: 'instant',
+          currentIndex: 0,
+          questions: [
+            { id: 'Q_1', num: 1, type: '单项选择题', is_correct: true },
+            { id: 'Q_2', num: 2, type: '单项选择题', is_correct: false },
+            { id: 'Q_3', num: 1, type: '多项选择题', user_selected: ['A'] }
+          ]
+        }
+      };
+      const paletteHtml = paletteApp.generatePaletteGridHtml();
+      assert.match(paletteHtml, /grid-section-header[\s\S]*单项选择题[\s\S]*2 题/);
+      assert.match(paletteHtml, /grid-section-header[\s\S]*多项选择题[\s\S]*1 题/);
+
+      // 多选题判题区分「选对 is-correct-std」「漏选 is-missed-correct」「错选 is-wrong-selected」
+      const makeOptStub = (key) => {
+        const classes = new Set(['option-item']);
+        const attrs = { 'data-key': key };
+        return {
+          classList: {
+            add: (...cs) => cs.forEach(c => classes.add(c)),
+            remove: (...cs) => cs.forEach(c => classes.delete(c)),
+            toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+            contains: (c) => classes.has(c)
+          },
+          getAttribute: (k) => attrs[k] || null,
+          setAttribute: (k, v) => { attrs[k] = String(v); }
+        };
+      };
+      const mOptA = makeOptStub('A');
+      const mOptB = makeOptStub('B');
+      const mOptC = makeOptStub('C');
+      const mOptD = makeOptStub('D');
+      const mOptsWrap = {
+        dataset: { qid: 'Q_MULTI_1' },
+        querySelectorAll: () => [mOptA, mOptB, mOptC, mOptD]
+      };
+      const origGetByIdMulti = globalThis.document.getElementById;
+      globalThis.document.getElementById = (id) => (id === 'qOptions' ? mOptsWrap : null);
+      try {
+        const multiApp = {
+          ...viewMethods,
+          state: {
+            practiceMode: 'instant',
+            isEvaluated: true,
+            selectedOptions: ['A', 'C']
+          },
+          renderExplanationPanel() {},
+          _setMultiSubmitBarVisible() {}
+        };
+        multiApp._syncOptionStates({
+          id: 'Q_MULTI_1',
+          type: '多项选择题',
+          answer: 'ABD',
+          options: [{ key: 'A' }, { key: 'B' }, { key: 'C' }, { key: 'D' }]
+        }, true);
+        assert.equal(mOptA.classList.contains('is-correct-std'), true, '已选中的正确项应标 is-correct-std');
+        assert.equal(mOptA.classList.contains('is-missed-correct'), false);
+        assert.equal(mOptB.classList.contains('is-missed-correct'), true, '未选中的正确项应标 is-missed-correct');
+        assert.equal(mOptB.classList.contains('is-correct-std'), false);
+        assert.equal(mOptC.classList.contains('is-wrong-selected'), true, '误选项应标 is-wrong-selected');
+        assert.equal(mOptD.classList.contains('is-missed-correct'), true, '另一漏选项也应标 is-missed-correct');
+      } finally {
+        globalThis.document.getElementById = origGetByIdMulti;
+      }
+
+      const origWindow = globalThis.window;
+      const origLS = globalThis.localStorage;
+      const lsMap = new Map();
+      let prefersDark = true;
+      let mqChangeCb = null;
+      const docAttrs = {};
+      const origDocElForTheme = globalThis.document.documentElement;
+      globalThis.document.documentElement = {
+        dataset: { motion: 'off' },
+        setAttribute: (k, v) => { docAttrs[k] = v; }
+      };
+      globalThis.localStorage = {
+        getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+        setItem: (k, v) => lsMap.set(k, String(v))
+      };
+      globalThis.window = {
+        innerWidth: 1280,
+        matchMedia: (query) => ({
+          matches: query.includes('prefers-color-scheme: dark') ? prefersDark : false,
+          addEventListener: (_ev, cb) => { mqChangeCb = cb; }
+        })
+      };
+      try {
+        const themeApp = {
+          ...modalMethods,
+          state: { themePref: 'system', theme: 'light' },
+          showToast() {}
+        };
+        themeApp.initTheme();
+        assert.equal(themeApp.state.themePref, 'system');
+        assert.equal(themeApp.state.theme, 'dark');
+        assert.equal(docAttrs['data-theme'], 'dark');
+
+        // 系统切到浅色时应自动同步
+        prefersDark = false;
+        if (mqChangeCb) mqChangeCb();
+        assert.equal(themeApp.state.theme, 'light');
+        assert.equal(docAttrs['data-theme'], 'light');
+
+        // 桌面端三态循环 (系统为浅色时: system -> dark -> light -> system)
+        themeApp.toggleTheme();
+        assert.equal(themeApp.state.themePref, 'dark');
+        assert.equal(themeApp.state.theme, 'dark');
+        themeApp.toggleTheme();
+        assert.equal(themeApp.state.themePref, 'light');
+        assert.equal(themeApp.state.theme, 'light');
+        themeApp.toggleTheme();
+        assert.equal(themeApp.state.themePref, 'system');
+        assert.equal(themeApp.state.theme, 'light');
+
+        // 手动切深色后不再受系统浅色影响
+        themeApp.setTheme('dark', true);
+        assert.equal(themeApp.state.themePref, 'dark');
+        assert.equal(themeApp.state.theme, 'dark');
+        prefersDark = false;
+        if (mqChangeCb) mqChangeCb();
+        assert.equal(themeApp.state.theme, 'dark');
+      } finally {
+        globalThis.window = origWindow;
+        globalThis.localStorage = origLS;
+        globalThis.document.documentElement = origDocElForTheme;
       }
     } finally {
       globalThis.document = origDocument;

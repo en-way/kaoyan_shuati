@@ -4,6 +4,7 @@
  * 并在 document 级统一代理所有静态/动态交互事件 (data-action / data-submit-action)，彻底消除内联 onclick/onsubmit。
  */
 import { DB } from '../state/store.js';
+import { syncSlidingPill } from './motion.js';
 import { explanationMethods } from './explanation-renderer.js';
 import { hubViewMethods } from './hub-view.js';
 import { practiceViewMethods } from './practice-view.js';
@@ -319,5 +320,48 @@ export const viewMethods = {
       else if (action === 'auth-reset') this.auth.handleResetPassword(e);
       else if (action === 'admin-generate') this.auth.handleAdminGenerateCode(e);
     });
+
+    // 非 <button> 的 role="button"[data-action] 键盘 Enter / Space 激活支持
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      if (!target || !target.getAttribute) return;
+      if (target.getAttribute('role') === 'button' && target.hasAttribute('data-action')) {
+        e.preventDefault();
+        if (typeof target.click === 'function') target.click();
+      }
+    });
+
+    // 窗口缩放时自动校准所有可见分段滑动胶囊（消除 1440->1280 等切换后宽度滞后）
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      let resizeTimer = null;
+      const resyncPills = () => {
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        const pairs = [
+          ['.nav-links', '.nav-btn.active'],
+          ['.subject-tabs', '.subject-tab.active'],
+          ['.mode-switch-group', '.btn-mode-pill.active'],
+          ['.auth-tabs', '.auth-tab-btn.active'],
+          ['.theme-segmented', '.theme-seg-btn.active'],
+          ['.font-size-segmented', '.font-seg-btn.active']
+        ];
+        pairs.forEach(([containerSel, itemSel]) => {
+          document.querySelectorAll(containerSel).forEach((el) => {
+            syncSlidingPill(el, itemSel, true);
+          });
+        });
+      };
+      window.addEventListener('resize', () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          resizeTimer = null;
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(resyncPills);
+          } else {
+            resyncPills();
+          }
+        }, 100);
+      }, { passive: true });
+    }
   }
 };

@@ -40,7 +40,8 @@ export const App = {
     filterPart: '',
     filterChapter: '',
     fontSize: 'md',
-    theme: 'dark'
+    themePref: 'system',
+    theme: 'light'
   },
 
   async init() {

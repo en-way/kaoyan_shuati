@@ -1,132 +1,211 @@
 /* ==========================================================================
-   css/tokens.css - Vivid Gradient Learning 视觉系统 (方案 A：翡翠绿 Emerald)
-   双主题 Token、圆角/阴影层次、纯 CSS 关键帧、View Transitions 与三档性能降级
+   css/tokens.css - Google Material 3 (Material You · Google Blue) 设计令牌系统
+   - 默认浅色 (#F8FAFD) / 深色 Google 深灰 (#131314)，由首屏脚本跟随系统或手动偏好注入 data-theme
+   - 保留完整旧变量别名层，无缝兼容全站 130+ 既有变量引用，零渐变、零彩色发光阴影
+   - 保留 120Hz 纯 GPU 关键帧、View Transitions 主题扩散与三档性能降级
    ========================================================================== */
 :root,
-html[data-theme="dark"],
-body.theme-dark {
-  color-scheme: dark;
+html[data-theme="light"],
+html[data-theme="light"] body,
+body.theme-light {
+  color-scheme: light;
 
-  /* ---- 方案 A 深色沉浸模式 (Emerald Dark) ---- */
-  --bg: #0A1413;
-  --bg-rgb: 10 20 19;
-  --surface: #101F1C;
-  --surface-2: #162B27;
-  --surface-3: #203A35;
+  /* ---- Material 3 Core Palette (Light · Google Blue) ---- */
+  --md-background: #F8FAFD;
+  --md-surface: #FFFFFF;
+  --md-surface-container: #F0F4F9;
+  --md-surface-container-high: #E9EEF6;
+  --md-surface-container-highest: #DDE3EA;
 
-  --border: #2A4A44;
-  --border-strong: #406A62;
+  --md-outline: #C4C7C5;
+  --md-outline-variant: #DDE3EA;
 
-  --fg: #ECFAF5;
-  --fg-muted: #AFD2C7;
-  --fg-subtle: #92BAAE;
+  --md-on-surface: #1F1F1F;
+  --md-on-surface-variant: #444746;
+  --md-on-surface-subtle: #5F6368;
 
-  --primary: rgb(5 122 85);
-  --primary-hover: rgb(4 140 98);
-  --primary-fg: #FFFFFF;
-  --primary-soft: rgb(18 58 48);
-  --primary-soft-fg: rgb(167 243 208);
+  --md-primary: #0B57D0;
+  --md-primary-hover: #0842A0;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #D3E3FD;
+  --md-on-primary-container: #041E49;
 
-  --grad-brand: linear-gradient(135deg, rgb(5 122 85), rgb(15 118 110));
-  --grad-brand-wide: linear-gradient(120deg, rgb(5 122 85), rgb(15 118 110), rgb(2 132 199));
-  --grad-mesh:
-    radial-gradient(58% 48% at 14% 0%, rgb(16 185 129 / 0.22), transparent 72%),
-    radial-gradient(50% 44% at 88% 8%, rgb(45 212 191 / 0.16), transparent 72%),
-    radial-gradient(45% 40% at 55% 100%, rgb(132 204 22 / 0.11), transparent 70%);
+  /* ---- WCAG AA+ Semantic Tokens (Light) ---- */
+  --md-success: #146C2E;
+  --md-success-container: #C4EED0;
+  --md-on-success-container: #072711;
 
-  --shadow-brand: 0 10px 28px -10px rgb(16 185 129 / 0.42), 0 4px 12px -4px rgb(20 184 166 / 0.28);
-  --shadow-1: 0 2px 10px rgba(2, 10, 8, 0.34);
-  --shadow-card: 0 4px 20px rgba(2, 10, 8, 0.42), 0 1px 0 rgba(167, 243, 208, 0.04) inset;
-  --shadow-card-hover: 0 14px 32px rgba(2, 10, 8, 0.54), 0 0 0 1px rgb(16 185 129 / 0.18);
-  --shadow-float: 0 24px 56px rgba(2, 10, 8, 0.68), 0 8px 24px -8px rgb(5 122 85 / 0.26);
-  --shadow-modal: var(--shadow-float);
+  --md-error: #B3261E;
+  --md-error-container: #F9DEDC;
+  --md-on-error-container: #410E0B;
 
-  /* ---- WCAG AA 语义色 (深色) ---- */
-  --success: rgb(74 222 128);
-  --success-soft: rgb(20 58 44);
-  --danger: rgb(248 113 113);
-  --danger-soft: rgb(72 28 38);
-  --warning: rgb(251 191 36);
-  --warning-soft: rgb(68 50 22);
-  --info: rgb(96 165 250);
-  --info-soft: rgb(25 46 84);
+  --md-warning: #7A5900;
+  --md-warning-container: #FFE9A8;
+  --md-on-warning-container: #2A1D00;
 
-  /* ---- 旧变量兼容映射 (无缝覆盖全站旧引用) ---- */
-  --bg-main: var(--bg);
-  --bg-card: var(--surface);
-  --bg-card-hover: var(--surface-2);
-  --bg-card-active: var(--surface-3);
-  --bg-elevated: var(--surface-2);
-  --bg-header: rgba(10, 20, 19, 0.84);
-  --bg-header-solid: rgba(10, 20, 19, 0.96);
-  --bg-backdrop: rgba(4, 12, 10, 0.76);
-  --bg-subtle: rgba(167, 243, 208, 0.06);
-  --bg-subtle-hover: rgba(167, 243, 208, 0.12);
-  --bg-input: #0D1917;
+  --md-info: #00639B;
+  --md-info-container: #CEE5FF;
+  --md-on-info-container: #001D32;
 
-  --border-color: var(--border);
-  --border-focus: #34D399;
+  /* ---- State Layers (Hover 8% / Focus 10% / Pressed 12%) ---- */
+  --md-state-hover: rgba(31, 31, 31, 0.08);
+  --md-state-focus: rgba(31, 31, 31, 0.10);
+  --md-state-pressed: rgba(31, 31, 31, 0.12);
+  --md-state-on-primary-hover: rgba(255, 255, 255, 0.08);
+  --md-state-on-primary-pressed: rgba(255, 255, 255, 0.12);
+  --md-state-primary-hover: rgba(11, 87, 208, 0.08);
+  --md-state-primary-pressed: rgba(11, 87, 208, 0.12);
 
-  --text-primary: var(--fg);
-  --text-secondary: var(--fg-muted);
-  --text-muted: var(--fg-subtle);
+  /* ---- Elevation (克制淡阴影，仅浮层/弹窗/抽屉使用，卡片无阴影) ---- */
+  --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px 1px rgba(0, 0, 0, 0.05);
+  --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.10), 0 2px 6px 2px rgba(0, 0, 0, 0.07);
+  --md-elev-3: 0 4px 8px 3px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.12);
 
-  --btn-solid-green-bg: #057A55;
-  --btn-solid-amber-bg: #A14A08;
-  --btn-solid-coral-bg: #CD2020;
+  /* ---- Snackbar & Scrim ---- */
+  --md-snackbar-bg: #303030;
+  --md-snackbar-fg: #F2F2F2;
+  --md-scrim: rgba(0, 0, 0, 0.32);
 
-  --accent-cyan: #34D399;
-  --accent-cyan-hover: #6EE7B7;
-  --accent-cyan-soft: var(--primary-soft);
-  --accent-cyan-soft-hover: rgba(16, 185, 129, 0.24);
-  --accent-cyan-border: rgba(52, 211, 153, 0.38);
-  --accent-on-primary: var(--primary-fg);
+  /* ---- Elevation & Semantic Component Surface Tokens (Light) ---- */
+  --md-card-surface: var(--md-surface-container);
+  --md-card-item-bg: var(--md-surface);
+  --md-card-item-hover: var(--md-surface-container-high);
+  --md-track-bg: #D0DAEA;
+  --md-badge-correct-bg: #146C2E;
+  --md-badge-correct-fg: #FFFFFF;
+  --md-badge-wrong-bg: #B3261E;
+  --md-badge-wrong-fg: #FFFFFF;
+  --md-missed-bg: #EEF8F1;
+  --md-missed-border: #146C2E;
+  --md-missed-fg: #0D4B20;
+  --md-missed-badge-bg: #C4EED0;
+  --md-missed-badge-fg: #072711;
 
-  --accent-blue: var(--info);
-  --accent-green: var(--success);
-  --accent-green-soft: var(--success-soft);
-  --accent-green-border: rgba(74, 222, 128, 0.38);
-  --accent-coral: var(--danger);
-  --accent-coral-soft: var(--danger-soft);
-  --accent-coral-border: rgba(248, 113, 113, 0.38);
-  --accent-amber: var(--warning);
-  --accent-amber-soft: var(--warning-soft);
-  --accent-amber-border: rgba(251, 191, 36, 0.38);
-  --accent-gold: #FBBF24;
-  --accent-purple: #2DD4BF;
-  --accent-purple-soft: rgba(45, 212, 191, 0.14);
-  --accent-purple-border: rgba(45, 212, 191, 0.36);
+  /* ---- Shape Scale ---- */
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-xl: 28px;
+  --md-shape-full: 9999px;
 
-  --surface-control: rgba(167, 243, 208, 0.08);
-  --surface-keycap: linear-gradient(180deg, #203A35 0%, #101F1C 100%);
-  --surface-keycap-border: #335850;
-  --surface-keycap-bottom: rgba(2, 10, 8, 0.72);
-
-  --glow-cyan: var(--shadow-brand);
-  --glow-green: 0 4px 16px rgba(74, 222, 128, 0.22);
-  --glow-coral: 0 4px 16px rgba(248, 113, 113, 0.22);
-  --glow-amber: 0 4px 16px rgba(251, 191, 36, 0.22);
-
-  /* ---- 动效时长与弹簧缓动 ---- */
+  /* ---- M3 Motion Curves & Durations ---- */
+  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-ease-emphasized-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
   --dur-fast: 130ms;
-  --dur-base: 240ms;
-  --dur-slow: 420ms;
-  --dur-enter: 500ms;
-  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out-expo: var(--ease-spring);
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-enter: 420ms;
+  --ease-spring: var(--md-ease-emphasized);
+  --ease-bounce: cubic-bezier(0.34, 1.48, 0.64, 1);
+  --ease-out-expo: var(--md-ease-emphasized);
 
-  /* ---- 字体与圆角层次 ---- */
-  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-pill: 9999px;
-  --radius-full: 9999px;
+  /* ---- Typography (System Stack: Google Sans / Roboto -> Platform CJK) ---- */
+  --font-family: "Google Sans", "Roboto", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  --font-mono: "Roboto Mono", "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
-  /* ---- 流体自适应字号引擎 (Fluid Typography + 4档手动缩放倍率) ---- */
+  /* ---- 旧变量别名层 (Seamless Compatibility Layer) ---- */
+  --bg: var(--md-background);
+  --bg-rgb: 248 250 253;
+  --surface: var(--md-surface);
+  --surface-2: var(--md-surface-container);
+  --surface-3: var(--md-surface-container-high);
+  --border: var(--md-outline-variant);
+  --border-strong: var(--md-outline);
+  --fg: var(--md-on-surface);
+  --fg-muted: var(--md-on-surface-variant);
+  --fg-subtle: var(--md-on-surface-subtle);
+
+  --primary: var(--md-primary);
+  --primary-hover: var(--md-primary-hover);
+  --primary-fg: var(--md-on-primary);
+  --primary-soft: var(--md-primary-container);
+  --primary-soft-fg: var(--md-on-primary-container);
+
+  --grad-brand: var(--md-primary);
+  --grad-brand-wide: var(--md-primary);
+  --grad-mesh: none;
+
+  --shadow-brand: none;
+  --shadow-1: var(--md-elev-1);
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-float: var(--md-elev-3);
+  --shadow-modal: var(--md-elev-3);
+
+  --success: var(--md-success);
+  --success-soft: var(--md-success-container);
+  --danger: var(--md-error);
+  --danger-soft: var(--md-error-container);
+  --warning: var(--md-warning);
+  --warning-soft: var(--md-warning-container);
+  --info: var(--md-info);
+  --info-soft: var(--md-info-container);
+
+  --bg-main: var(--md-background);
+  --bg-card: var(--md-surface);
+  --bg-card-hover: var(--md-surface-container);
+  --bg-card-active: var(--md-surface-container-high);
+  --bg-elevated: var(--md-surface-container);
+  --bg-header: var(--md-surface);
+  --bg-header-solid: var(--md-surface);
+  --bg-backdrop: var(--md-scrim);
+  --bg-subtle: var(--md-surface-container);
+  --bg-subtle-hover: var(--md-surface-container-high);
+  --bg-input: var(--md-surface);
+
+  --border-color: var(--md-outline-variant);
+  --border-focus: var(--md-primary);
+
+  --text-primary: var(--md-on-surface);
+  --text-secondary: var(--md-on-surface-variant);
+  --text-muted: var(--md-on-surface-subtle);
+
+  --btn-solid-green-bg: #146C2E;
+  --btn-solid-amber-bg: #7A5900;
+  --btn-solid-coral-bg: #B3261E;
+
+  --accent-cyan: var(--md-primary);
+  --accent-cyan-hover: var(--md-primary-hover);
+  --accent-cyan-soft: var(--md-primary-container);
+  --accent-cyan-soft-hover: #C2D7FC;
+  --accent-cyan-border: rgba(11, 87, 208, 0.36);
+  --accent-on-primary: var(--md-on-primary);
+
+  --accent-blue: var(--md-info);
+  --accent-green: var(--md-success);
+  --accent-green-soft: var(--md-success-container);
+  --accent-green-border: rgba(20, 108, 46, 0.32);
+  --accent-coral: var(--md-error);
+  --accent-coral-soft: var(--md-error-container);
+  --accent-coral-border: rgba(179, 38, 30, 0.32);
+  --accent-amber: var(--md-warning);
+  --accent-amber-soft: var(--md-warning-container);
+  --accent-amber-border: rgba(122, 89, 0, 0.32);
+  --accent-gold: var(--md-warning);
+  --accent-purple: var(--md-info);
+  --accent-purple-soft: var(--md-info-container);
+  --accent-purple-border: rgba(0, 99, 155, 0.28);
+
+  --surface-control: var(--md-surface-container);
+  --surface-keycap: var(--md-surface-container-high);
+  --surface-keycap-border: var(--md-outline);
+  --surface-keycap-bottom: var(--md-outline);
+
+  --glow-cyan: none;
+  --glow-green: none;
+  --glow-coral: none;
+  --glow-amber: none;
+
+  --radius-sm: var(--md-shape-sm);
+  --radius-md: var(--md-shape-md);
+  --radius-lg: var(--md-shape-lg);
+  --radius-xl: var(--md-shape-xl);
+  --radius-pill: var(--md-shape-full);
+  --radius-full: var(--md-shape-full);
+
+  /* ---- 流体自适应字号引擎 (Fluid Typography + 4档用户缩放倍率) ---- */
   --font-scale: 1;
   --fs-stem: calc(clamp(16.5px, 0.45vw + 15px, 19px) * var(--font-scale, 1));
   --fs-sub: calc(clamp(14.5px, 0.35vw + 13.5px, 16.5px) * var(--font-scale, 1));
@@ -137,110 +216,170 @@ body.theme-dark {
   --fs-mistake-expl: calc(clamp(13px, 0.25vw + 12px, 14.6px) * var(--font-scale, 1));
 }
 
-/* ---- 方案 A 浅色护眼纸感主题 (data-theme="light") ---- */
-html[data-theme="light"],
-html[data-theme="light"] body,
-body.theme-light {
-  color-scheme: light;
+/* ---- Material 3 Core Palette (Dark · Google Dark Gray) ---- */
+html[data-theme="dark"],
+html[data-theme="dark"] body,
+body.theme-dark {
+  color-scheme: dark;
 
-  --bg: #FBF9F4;
-  --bg-rgb: 251 249 244;
-  --surface: #FFFFFF;
-  --surface-2: #F1F9F6;
-  --surface-3: #E4F2EC;
+  --md-background: #131314;
+  --md-surface: #1E1F20;
+  --md-surface-container: #282A2C;
+  --md-surface-container-high: #333537;
+  --md-surface-container-highest: #3D4043;
 
-  --border: #D6EAE2;
-  --border-strong: #B2D6C8;
+  --md-outline: #444746;
+  --md-outline-variant: #37393B;
 
-  --fg: #1C1930;
-  --fg-muted: #524E6E;
-  --fg-subtle: #646082;
+  --md-on-surface: #E3E3E3;
+  --md-on-surface-variant: #C4C7C5;
+  --md-on-surface-subtle: #9AA0A6;
 
-  --primary: rgb(5 122 85);
-  --primary-hover: rgb(4 108 78);
-  --primary-fg: #FFFFFF;
-  --primary-soft: rgb(229 249 240);
-  --primary-soft-fg: rgb(6 95 70);
+  --md-primary: #A8C7FA;
+  --md-primary-hover: #C2D7FC;
+  --md-on-primary: #062E6F;
+  --md-primary-container: #0842A0;
+  --md-on-primary-container: #D3E3FD;
 
-  --grad-brand: linear-gradient(135deg, rgb(5 122 85), rgb(15 118 110));
-  --grad-brand-wide: linear-gradient(120deg, rgb(5 122 85), rgb(15 118 110), rgb(2 132 199));
-  --grad-mesh:
-    radial-gradient(58% 48% at 14% 0%, rgb(16 185 129 / 0.16), transparent 72%),
-    radial-gradient(50% 44% at 88% 8%, rgb(20 184 166 / 0.14), transparent 72%),
-    radial-gradient(45% 40% at 55% 100%, rgb(101 163 13 / 0.09), transparent 70%);
+  --md-success: #6DD58C;
+  --md-success-container: #0F5223;
+  --md-on-success-container: #C4EED0;
 
-  --shadow-brand: 0 10px 26px -10px rgb(5 122 85 / 0.40), 0 3px 10px -4px rgb(15 118 110 / 0.24);
-  --shadow-1: 0 2px 8px rgba(28, 25, 48, 0.05);
-  --shadow-card: 0 2px 6px rgba(28, 25, 48, 0.04), 0 8px 22px -6px rgb(5 122 85 / 0.08);
-  --shadow-card-hover: 0 12px 28px -8px rgb(5 122 85 / 0.20), 0 4px 12px rgba(28, 25, 48, 0.06);
-  --shadow-float: 0 22px 48px rgba(28, 25, 48, 0.16), 0 8px 24px -8px rgb(5 122 85 / 0.18);
-  --shadow-modal: var(--shadow-float);
+  --md-error: #F2B8B5;
+  --md-error-container: #8C1D18;
+  --md-on-error-container: #F9DEDC;
 
-  /* ---- WCAG AA 语义色 (浅色) ---- */
-  --success: rgb(21 128 61);
-  --success-soft: rgb(220 252 231);
-  --danger: rgb(205 32 32);
-  --danger-soft: rgb(254 226 226);
-  --warning: rgb(161 74 8);
-  --warning-soft: rgb(254 243 199);
-  --info: rgb(3 105 161);
-  --info-soft: rgb(224 242 254);
+  --md-warning: #E3C26A;
+  --md-warning-container: #5C4300;
+  --md-on-warning-container: #FFE9A8;
 
-  /* ---- 旧变量兼容映射 (浅色) ---- */
-  --bg-main: var(--bg);
-  --bg-card: var(--surface);
-  --bg-card-hover: var(--surface-2);
-  --bg-card-active: var(--surface-3);
-  --bg-elevated: var(--surface-2);
-  --bg-header: rgba(251, 249, 244, 0.86);
-  --bg-header-solid: rgba(251, 249, 244, 0.96);
-  --bg-backdrop: rgba(28, 25, 48, 0.44);
-  --bg-subtle: rgba(5, 122, 85, 0.045);
-  --bg-subtle-hover: rgba(5, 122, 85, 0.09);
-  --bg-input: #FFFFFF;
+  --md-info: #93CCFF;
+  --md-info-container: #004A77;
+  --md-on-info-container: #CEE5FF;
 
-  --border-color: var(--border);
-  --border-focus: var(--primary);
+  --md-state-hover: rgba(227, 227, 227, 0.08);
+  --md-state-focus: rgba(227, 227, 227, 0.10);
+  --md-state-pressed: rgba(227, 227, 227, 0.12);
+  --md-state-on-primary-hover: rgba(6, 46, 111, 0.08);
+  --md-state-on-primary-pressed: rgba(6, 46, 111, 0.12);
+  --md-state-primary-hover: rgba(168, 199, 250, 0.08);
+  --md-state-primary-pressed: rgba(168, 199, 250, 0.12);
 
-  --text-primary: var(--fg);
-  --text-secondary: var(--fg-muted);
-  --text-muted: var(--fg-subtle);
+  --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px 1px rgba(0, 0, 0, 0.18);
+  --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.36), 0 2px 6px 2px rgba(0, 0, 0, 0.22);
+  --md-elev-3: 0 4px 10px 3px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.40);
 
-  --btn-solid-green-bg: rgb(5 122 85);
-  --btn-solid-amber-bg: rgb(161 74 8);
-  --btn-solid-coral-bg: rgb(205 32 32);
+  --md-snackbar-bg: #E3E3E3;
+  --md-snackbar-fg: #1F1F1F;
+  --md-scrim: rgba(0, 0, 0, 0.56);
 
-  --accent-cyan: var(--primary);
-  --accent-cyan-hover: var(--primary-hover);
-  --accent-cyan-soft: var(--primary-soft);
-  --accent-cyan-soft-hover: rgba(5, 122, 85, 0.16);
-  --accent-cyan-border: rgba(5, 122, 85, 0.34);
-  --accent-on-primary: var(--primary-fg);
+  /* ---- Elevation & Semantic Component Surface Tokens (Dark · Google M3 Hierarchy) ---- */
+  --md-card-surface: var(--md-surface);
+  --md-card-item-bg: var(--md-surface-container);
+  --md-card-item-hover: var(--md-surface-container-high);
+  --md-track-bg: #44474B;
+  --md-badge-correct-bg: #6DD58C;
+  --md-badge-correct-fg: #072711;
+  --md-badge-wrong-bg: #F2B8B5;
+  --md-badge-wrong-fg: #410E0B;
+  --md-missed-bg: #172B1E;
+  --md-missed-border: #6DD58C;
+  --md-missed-fg: #C4EED0;
+  --md-missed-badge-bg: #1E462C;
+  --md-missed-badge-fg: #6DD58C;
 
-  --accent-blue: var(--info);
-  --accent-green: var(--success);
-  --accent-green-soft: var(--success-soft);
-  --accent-green-border: rgba(21, 128, 61, 0.34);
-  --accent-coral: var(--danger);
-  --accent-coral-soft: var(--danger-soft);
-  --accent-coral-border: rgba(205, 32, 32, 0.32);
-  --accent-amber: var(--warning);
-  --accent-amber-soft: var(--warning-soft);
-  --accent-amber-border: rgba(161, 74, 8, 0.34);
-  --accent-gold: rgb(161 74 8);
-  --accent-purple: rgb(15 118 110);
-  --accent-purple-soft: rgba(15, 118, 110, 0.10);
-  --accent-purple-border: rgba(15, 118, 110, 0.32);
+  /* ---- 旧变量别名层 (Dark) ---- */
+  --bg: var(--md-background);
+  --bg-rgb: 19 19 20;
+  --surface: var(--md-surface);
+  --surface-2: var(--md-surface-container);
+  --surface-3: var(--md-surface-container-high);
+  --border: var(--md-outline-variant);
+  --border-strong: var(--md-outline);
+  --fg: var(--md-on-surface);
+  --fg-muted: var(--md-on-surface-variant);
+  --fg-subtle: var(--md-on-surface-subtle);
 
-  --surface-control: rgba(28, 25, 48, 0.055);
-  --surface-keycap: linear-gradient(180deg, #FFFFFF 0%, #EEF6F2 100%);
-  --surface-keycap-border: #C4DDD2;
-  --surface-keycap-bottom: #9AC2B3;
+  --primary: var(--md-primary);
+  --primary-hover: var(--md-primary-hover);
+  --primary-fg: var(--md-on-primary);
+  --primary-soft: var(--md-primary-container);
+  --primary-soft-fg: var(--md-on-primary-container);
 
-  --glow-cyan: var(--shadow-brand);
-  --glow-green: 0 3px 12px rgba(21, 128, 61, 0.18);
-  --glow-coral: 0 3px 12px rgba(205, 32, 32, 0.16);
-  --glow-amber: 0 3px 12px rgba(161, 74, 8, 0.18);
+  --grad-brand: var(--md-primary);
+  --grad-brand-wide: var(--md-primary);
+  --grad-mesh: none;
+
+  --shadow-brand: none;
+  --shadow-1: var(--md-elev-1);
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-float: var(--md-elev-3);
+  --shadow-modal: var(--md-elev-3);
+
+  --success: var(--md-success);
+  --success-soft: var(--md-success-container);
+  --danger: var(--md-error);
+  --danger-soft: var(--md-error-container);
+  --warning: var(--md-warning);
+  --warning-soft: var(--md-warning-container);
+  --info: var(--md-info);
+  --info-soft: var(--md-info-container);
+
+  --bg-main: var(--md-background);
+  --bg-card: var(--md-surface);
+  --bg-card-hover: var(--md-surface-container);
+  --bg-card-active: var(--md-surface-container-high);
+  --bg-elevated: var(--md-surface-container);
+  --bg-header: var(--md-surface);
+  --bg-header-solid: var(--md-surface);
+  --bg-backdrop: var(--md-scrim);
+  --bg-subtle: var(--md-surface-container);
+  --bg-subtle-hover: var(--md-surface-container-high);
+  --bg-input: var(--md-surface);
+
+  --border-color: var(--md-outline-variant);
+  --border-focus: var(--md-primary);
+
+  --text-primary: var(--md-on-surface);
+  --text-secondary: var(--md-on-surface-variant);
+  --text-muted: var(--md-on-surface-subtle);
+
+  --btn-solid-green-bg: #146C2E;
+  --btn-solid-amber-bg: #7A5900;
+  --btn-solid-coral-bg: #B3261E;
+
+  --accent-cyan: var(--md-primary);
+  --accent-cyan-hover: var(--md-primary-hover);
+  --accent-cyan-soft: var(--md-primary-container);
+  --accent-cyan-soft-hover: #0B57D0;
+  --accent-cyan-border: rgba(168, 199, 250, 0.40);
+  --accent-on-primary: var(--md-on-primary);
+
+  --accent-blue: var(--md-info);
+  --accent-green: var(--md-success);
+  --accent-green-soft: var(--md-success-container);
+  --accent-green-border: rgba(109, 213, 140, 0.36);
+  --accent-coral: var(--md-error);
+  --accent-coral-soft: var(--md-error-container);
+  --accent-coral-border: rgba(242, 184, 181, 0.36);
+  --accent-amber: var(--md-warning);
+  --accent-amber-soft: var(--md-warning-container);
+  --accent-amber-border: rgba(227, 194, 106, 0.36);
+  --accent-gold: var(--md-warning);
+  --accent-purple: var(--md-info);
+  --accent-purple-soft: var(--md-info-container);
+  --accent-purple-border: rgba(147, 204, 255, 0.32);
+
+  --surface-control: var(--md-surface-container);
+  --surface-keycap: var(--md-surface-container-high);
+  --surface-keycap-border: var(--md-outline);
+  --surface-keycap-bottom: var(--md-outline);
+
+  --glow-cyan: none;
+  --glow-green: none;
+  --glow-coral: none;
+  --glow-amber: none;
 }
 
 html[data-font-size="sm"],
@@ -264,12 +403,12 @@ body[data-font-size="xl"] {
 }
 
 /* ==========================================================================
-   纯 CSS 学术动效关键帧与 View Transitions 主题圆形扩散过渡
+   纯 GPU 合成动效关键帧 (Material 3 Emphasized Curves)
    ========================================================================== */
 @keyframes staggerIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.985);
+    transform: translate3d(0, 12px, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -279,8 +418,8 @@ body[data-font-size="xl"] {
 
 @keyframes q-slide-next {
   0% {
-    opacity: 0.2;
-    transform: translate3d(28px, 0, 0);
+    opacity: 0.25;
+    transform: translate3d(24px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -290,8 +429,8 @@ body[data-font-size="xl"] {
 
 @keyframes q-slide-prev {
   0% {
-    opacity: 0.2;
-    transform: translate3d(-28px, 0, 0);
+    opacity: 0.25;
+    transform: translate3d(-24px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -312,17 +451,17 @@ body[data-font-size="xl"] {
 
 @keyframes nudge-correct {
   0% { transform: scale(1); }
-  45% { transform: scale(1.025); }
-  75% { transform: scale(0.995); }
+  45% { transform: scale(1.018); }
+  75% { transform: scale(0.996); }
   100% { transform: scale(1); }
 }
 
 @keyframes shake {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-6px, 0, 0); }
-  40% { transform: translate3d(5px, 0, 0); }
-  65% { transform: translate3d(-3px, 0, 0); }
-  85% { transform: translate3d(2px, 0, 0); }
+  20% { transform: translate3d(-5px, 0, 0); }
+  45% { transform: translate3d(4px, 0, 0); }
+  70% { transform: translate3d(-3px, 0, 0); }
+  88% { transform: translate3d(2px, 0, 0); }
 }
 
 @keyframes modal-in {
@@ -376,13 +515,8 @@ body[data-font-size="xl"] {
   }
   to {
     opacity: 0;
-    transform: translate3d(28px, 0, 0) scale(0.96);
+    transform: translate3d(28px, 0, 0) scale(0.97);
   }
-}
-
-@keyframes progressShimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(220%); }
 }
 
 @keyframes themeReveal {
@@ -394,38 +528,12 @@ body[data-font-size="xl"] {
   }
 }
 
-/* ---- 兼容别名关键帧（保持旧引用平滑迁移） ---- */
-@keyframes cardSlideLeft {
-  0% { opacity: 0.2; transform: translate3d(28px, 0, 0); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-@keyframes cardSlideRight {
-  0% { opacity: 0.2; transform: translate3d(-28px, 0, 0); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
 .anim-slide-left {
-  animation: q-slide-next var(--dur-base) var(--ease-spring) backwards;
+  animation: q-slide-next var(--dur-base) var(--md-ease-emphasized) backwards;
 }
 
 .anim-slide-right {
-  animation: q-slide-prev var(--dur-base) var(--ease-spring) backwards;
-}
-
-@keyframes correctPulse {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.025); }
-  75% { transform: scale(0.995); }
-  100% { transform: scale(1); }
-}
-
-@keyframes wrongShake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-6px, 0, 0); }
-  40% { transform: translate3d(5px, 0, 0); }
-  65% { transform: translate3d(-3px, 0, 0); }
-  85% { transform: translate3d(2px, 0, 0); }
+  animation: q-slide-prev var(--dur-base) var(--md-ease-emphasized) backwards;
 }
 
 @keyframes viewFadeSlideIn {
@@ -436,28 +544,6 @@ body[data-font-size="xl"] {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes cardRevealUp {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes cardExitOut {
-  from {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate3d(28px, 0, 0) scale(0.96);
   }
 }
 
@@ -507,22 +593,22 @@ body[data-font-size="xl"] {
 
 @keyframes optionPop {
   0% { transform: scale(1); }
-  45% { transform: scale(1.16); }
+  45% { transform: scale(1.14); }
   75% { transform: scale(0.96); }
   100% { transform: scale(1); }
 }
 
 @keyframes starPop {
   0% { transform: scale(1) rotate(0deg); }
-  45% { transform: scale(1.34) rotate(-8deg); }
-  75% { transform: scale(0.94) rotate(3deg); }
+  45% { transform: scale(1.30) rotate(-8deg); }
+  75% { transform: scale(0.95) rotate(3deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
 
 @keyframes badgeBump {
   0% { transform: scale(1); }
-  45% { transform: scale(1.26); }
-  75% { transform: scale(0.94); }
+  45% { transform: scale(1.24); }
+  75% { transform: scale(0.95); }
   100% { transform: scale(1); }
 }
 
@@ -556,7 +642,7 @@ html.theme-switching *::after {
 
 ::view-transition-new(root) {
   z-index: 2;
-  animation: themeReveal 320ms var(--ease-spring) both;
+  animation: themeReveal 320ms var(--md-ease-emphasized) both;
 }
 
 html[data-motion="off"]::view-transition-new(root) {
@@ -564,15 +650,8 @@ html[data-motion="off"]::view-transition-new(root) {
 }
 
 /* ---- 三档性能自适应降级 (data-motion="full | lite | off") ---- */
-html[data-motion="lite"] .progress-shimmer::after,
-html[data-motion="off"] .progress-shimmer::after {
-  display: none !important;
-  animation: none !important;
-}
-
-html[data-motion="lite"] .btn-sheen::after,
-html[data-motion="off"] .btn-sheen::after {
-  display: none !important;
+html[data-motion="lite"] .stagger-item {
+  animation-duration: 180ms;
 }
 
 html[data-motion="off"] *,
@@ -612,8 +691,8 @@ html[data-motion="off"] .sliding-pill-indicator {
     transition: none !important;
   }
 
-  .progress-shimmer::after {
-    display: none !important;
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
     animation: none !important;
   }
 }

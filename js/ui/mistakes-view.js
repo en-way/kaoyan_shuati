@@ -5,6 +5,7 @@
 import { DB } from '../state/store.js';
 import { escapeHtml } from './sanitize.js';
 import { triggerOneShotClass, runListFlip, isMotionReduced } from './motion.js';
+import { icon } from './icons.js';
 
 export const mistakesViewMethods = {
   // ================== VIEW 3: MISTAKES VAULT ==================
@@ -144,16 +145,18 @@ export const mistakesViewMethods = {
     const part = this.state.filterPart || '';
     const chapter = this.state.filterChapter || '';
 
+    let label = '';
     if (part && chapter) {
       const shortPart = this.getSubjectShortName(part);
       const shortCh = chapter.length > 10 ? chapter.slice(0, 9) + '…' : chapter;
-      btn.textContent = `⚡ 专项特训【${shortPart}·${shortCh}】(${count}题)`;
+      label = `专项特训【${shortPart}·${shortCh}】(${count}题)`;
     } else if (part) {
       const shortPart = this.getSubjectShortName(part);
-      btn.textContent = `⚡ 专项特训【${shortPart}】(${count}题)`;
+      label = `专项特训【${shortPart}】(${count}题)`;
     } else {
-      btn.textContent = `⚡ 立即全部错题特训 (${count}题)`;
+      label = `立即全部错题特训 (${count}题)`;
     }
+    btn.innerHTML = `${icon('bolt', { size: 17 })} ${escapeHtml(label)}`;
 
     btn.disabled = (count === 0);
     btn.style.opacity = count === 0 ? '0.5' : '1';
@@ -166,8 +169,9 @@ export const mistakesViewMethods = {
 
     if (!this.state.mistakesList.length) {
       container.innerHTML = `
-        <div style="text-align:center; padding: 48px; color: var(--text-muted);">
-          <h3>🎉 暂无待攻克错题！</h3>
+        <div style="text-align:center; padding: 48px 20px; color: var(--text-muted); grid-column: 1 / -1;">
+          <div style="margin-bottom: 10px; color: var(--md-success);">${icon('check_circle', { size: 40 })}</div>
+          <h3 style="color: var(--md-on-surface);">暂无待攻克错题</h3>
           <p style="margin-top: 8px;">在沉浸刷题中做错的题目将自动收录在此处供你专项特训。</p>
         </div>
       `;
@@ -200,9 +204,9 @@ export const mistakesViewMethods = {
           ${snippet ? `<div class="m-item-expl-snippet"><strong>【简析要点】</strong> ${escapeHtml(snippet)}</div>` : ''}
 
           <div class="m-item-footer">
-            <button type="button" class="btn-sm-action" data-action="master-mistake" data-qid="${safeQid}">✓ 标为已攻克</button>
-            <button type="button" class="btn-primary btn-sheen" style="font-size:12px; padding: 6px 14px;" data-action="retry-mistake" data-qid="${safeQid}">
-              ⚡ 重刷这道题
+            <button type="button" class="btn-sm-action" data-action="master-mistake" data-qid="${safeQid}">${icon('check', { size: 15 })} 标为已攻克</button>
+            <button type="button" class="btn-primary btn-sm-action btn-sheen" data-action="retry-mistake" data-qid="${safeQid}">
+              ${icon('bolt', { size: 15 })} 重刷这道题
             </button>
           </div>
         </div>
