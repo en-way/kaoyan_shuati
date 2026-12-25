@@ -8,6 +8,7 @@
       "year": 2027,
       "questionCount": 1148,
       "version": "20271123_v38_15",
+      "sha256": "9181d7610d00",
       "file": "data/banks/2027_1000.json",
       "fallbackFile": "data/questions.json",
       "description": "2027 考研政治 1000 题官方答案与核心解析版（单选 528 题 + 多选 620 题）"

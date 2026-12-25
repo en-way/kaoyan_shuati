@@ -277,7 +277,8 @@ export const practiceViewMethods = {
           extraClass += ' is-correct-std';
         }
       } else if (mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') {
-        if (this.state.isEvaluated) {
+        const shouldReveal = this.state.isEvaluated || mode === 'exam_review';
+        if (shouldReveal) {
           if (stdAns.includes(opt.key)) {
             if (isMulti && hasSelection && !isSelected) {
               extraClass += ' is-missed-correct';
@@ -389,7 +390,7 @@ export const practiceViewMethods = {
       let isWrongSelected = false;
       if (mode === 'recite') {
         isCorrectStd = stdAns.includes(optKey);
-      } else if ((mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') && this.state.isEvaluated) {
+      } else if ((mode === 'instant' || mode === 'mistakes_only' || mode === 'exam_review') && (this.state.isEvaluated || mode === 'exam_review')) {
         if (stdAns.includes(optKey)) {
           if (isMulti && hasSelection && !isSelected) {
             isMissedCorrect = true;
@@ -765,10 +766,13 @@ export const practiceViewMethods = {
     const listContainer = document.getElementById('examReportList');
     if (listContainer) {
       listContainer.innerHTML = data.results.map(r => {
-        const rowClass = r.is_correct ? 'row-correct' : 'row-wrong';
+        const isUnanswered = r.user_ans === '未作答';
+        const rowClass = r.is_correct ? 'row-correct' : (isUnanswered ? 'row-unanswered' : 'row-wrong');
         const rowIcon = r.is_correct
           ? `<span class="report-row-icon">${icon('check_circle', { size: 15 })}</span>`
-          : `<span class="report-row-icon">${icon('cancel', { size: 15 })}</span>`;
+          : (isUnanswered
+              ? `<span class="report-row-icon">${icon('info', { size: 15 })}</span>`
+              : `<span class="report-row-icon">${icon('cancel', { size: 15 })}</span>`);
         const scoreTag = r.is_correct
           ? `<strong class="report-score-tag">+${r.score_earned}分</strong>`
           : `<span class="report-score-tag">+0分</span>`;

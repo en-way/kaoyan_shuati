@@ -2,7 +2,7 @@
  * 前端统一配置模块 (ES Module + 全局 window.KY_CONFIG 双向兼容)
  */
 export const APP_VERSION = 'v38';
-export const ASSET_VERSION = `20261225_${APP_VERSION}_25`;
+export const ASSET_VERSION = `20261225_${APP_VERSION}_26`;
 export const DEFAULT_BANK_ID = '2027_1000';
 export const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -12,6 +12,7 @@ export const STORAGE_KEYS = Object.freeze({
   TOKEN: 'kaoyan_jwt_token_2027',
   USER_INFO: 'kaoyan_user_info_2027',
   DATA_OWNER_USER_ID: 'kaoyan_data_owner_user_id_2027',
+  CROSS_ACCOUNT_BLOCKED: 'kaoyan_cross_account_blocked_2027',
   LAST_SYNC_TIME: 'kaoyan_last_sync_time_2027',
   LAST_UPLOAD_HASH: 'kaoyan_last_upload_hash_2027',
   IS_DIRTY: 'kaoyan_is_dirty_2027',

@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20261225_${VERSION}_25`;
+const ASSET_VER = `20261225_${VERSION}_26`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -207,9 +207,13 @@ self.addEventListener('fetch', (event) => {
         const cleaned = cleanResponse(networkResponse);
         if (cleaned && cleaned.status === 200) {
           const responseClone = cleaned.clone();
+          const isCatalogFetch = url.pathname.endsWith('/data/catalog.json');
           try {
             const cache = await caches.open(CACHE_NAME);
             await cache.put(request, responseClone);
+            if (isCatalogFetch) {
+              event.waitUntil(pruneStaleBankCache());
+            }
           } catch (_) {}
         }
         return cleaned;
@@ -218,7 +222,7 @@ self.addEventListener('fetch', (event) => {
         const shellCache = await caches.open(CACHE_NAME);
         const cachedResponse = await shellCache.match(request)
           || await shellCache.match(request, { ignoreSearch: true })
-          || await caches.match(url.pathname);
+          || await shellCache.match(url.pathname);
         if (cachedResponse) {
           return cleanResponse(cachedResponse);
         }

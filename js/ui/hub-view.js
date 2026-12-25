@@ -72,7 +72,13 @@ export const hubViewMethods = {
   },
 
   async switchQuestionBank(targetBankId) {
-    if (!targetBankId || targetBankId === DB.currentBankId) return;
+    if (!targetBankId) return;
+    if (targetBankId === DB.currentBankId) {
+      if (typeof DB.cancelPendingBankLoad === 'function') {
+        DB.cancelPendingBankLoad();
+      }
+      return;
+    }
 
     // 切换前若当前已登录且当前题库有未同步进度，尽量先等待或触发上传；即便仍在同步中也由 dirty 标记保证后续多题库补传不丢失
     const hasPendingSync = Boolean(

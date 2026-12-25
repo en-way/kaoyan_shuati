@@ -111,7 +111,7 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
     assert.equal(auth.isDirty, false);
   });
 
-  it('uploadToCloud 发送 resetQids + resetAt 部分章节重置后，成功后应自动清除 PENDING_CHAPTER_RESET', async () => {
+  it('uploadToCloud 发送 resetMap 部分章节重置后，成功后应自动清除 PENDING_CHAPTER_RESET', async () => {
     const sentBodies = [];
     globalThis.fetch = async (_url, opts) => {
       const body = JSON.parse(opts.body);
@@ -278,5 +278,91 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
     assert.equal(mockStorage.getItem(keys.IS_DIRTY), '1');
     const finalLocal = DB.getUserData('2027_1000');
     assert.ok(finalLocal.answers.Q_0002);
+  });
+
+  it('回归: 跨账号阻塞跨刷新持久化、在途 resetChapter 不被吞噬、downloadFromCloud 完成后排空上传队列', async () => {
+    // 1. CROSS_ACCOUNT_BLOCKED 持久化：新创建的 auth 实例（模拟页面刷新）必须拦截 uploadToCloud
+    mockStorage.setItem(KY_CONFIG.STORAGE_KEYS.TOKEN, 'jwt.user.b');
+    mockStorage.setItem(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, 'user-a');
+    mockStorage.setItem(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED, '1');
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount++;
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    };
+    const reloadedAuth = createAuthController(() => mockApp);
+    reloadedAuth.token = 'jwt.user.b';
+    reloadedAuth.currentUser = { id: 'user-b' };
+    assert.equal(reloadedAuth.isCrossAccountBlocked(), true);
+    await reloadedAuth.uploadToCloud(true, '2027_1000');
+    assert.equal(fetchCount, 0);
+
+    // 2. 在途上传期间重置另一章节 Q_0002，200 返回后仅清理 Q_0001，保留 Q_0002 待重置标记
+    mockStorage.removeItem(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED);
+    mockStorage.setItem(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, 'user-b');
+    reloadedAuth.setCrossAccountBlocked(false);
+    DB.saveUserData({
+      answers: {
+        Q_0001: { selected: ['B'], is_correct: true, updated_at: new Date(1000).toISOString() },
+        Q_0002: { selected: ['A'], is_correct: false, updated_at: new Date(2000).toISOString() }
+      },
+      mistakes: {}
+    }, '2027_1000');
+    DB.clearPendingChapterReset('2027_1000');
+    DB.addPendingChapterReset(['Q_0001'], '2027_1000', 3000);
+    globalThis.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      DB.addPendingChapterReset(['Q_0002'], '2027_1000', 5000);
+      return new Response(JSON.stringify({
+        success: true,
+        version: 4,
+        answers: body.answers,
+        mistakes: body.mistakes,
+        updatedAt: Date.now()
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    await reloadedAuth.uploadToCloud(true, '2027_1000');
+    const leftoverReset = DB.getPendingChapterReset('2027_1000');
+    assert.ok(leftoverReset && leftoverReset.resetMap);
+    assert.equal(leftoverReset.resetMap.Q_0001, undefined);
+    assert.equal(leftoverReset.resetMap.Q_0002, 5000);
+    assert.equal(reloadedAuth.isDirty, true);
+
+    // 3. downloadFromCloud 完成后应自动排空 _queuedBankIds
+    const calls = [];
+    let releaseDownload;
+    const downloadStarted = new Promise(resolve => { releaseDownload = resolve; });
+    globalThis.fetch = async (url, opts) => {
+      const method = (opts && opts.method) || 'GET';
+      calls.push(method);
+      if (method === 'GET') {
+        releaseDownload();
+        await new Promise(r => setTimeout(r, 15));
+        return new Response(JSON.stringify({
+          success: true,
+          version: 5,
+          answers: {},
+          mistakes: {},
+          updatedAt: Date.now()
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        version: 6,
+        answers: {},
+        mistakes: {},
+        updatedAt: Date.now()
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    const dlPromise = reloadedAuth.downloadFromCloud(true, { bankId: '2027_1000' });
+    await downloadStarted;
+    await reloadedAuth.uploadToCloud(true, '2027_1000'); // 应进入队列
+    await dlPromise;
+    assert.deepEqual(calls, ['GET', 'POST']);
+
+    // 4. handleStorageEvent(e.key === null) 应清空内存登录态
+    reloadedAuth.handleStorageEvent({ key: null });
+    assert.equal(reloadedAuth.token, null);
+    assert.equal(reloadedAuth.currentUser, null);
   });
 });

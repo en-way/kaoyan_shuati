@@ -107,77 +107,10 @@ export async function parseResponse(res) {
   };
 }
 
-/**
- * 拉取指定 bankId 的云端做题进度
- */
-export async function fetchCloudProgressApi({
-  token,
-  bankId = DEFAULT_BANK_ID,
-  clientTime = 0,
-  baseUrl = '',
-  retryOptions = {}
-} = {}) {
-  const qs = new URLSearchParams({
-    bankId: bankId || DEFAULT_BANK_ID,
-    clientTime: String(clientTime || 0)
-  });
-  const res = await fetchWithRetry(`${baseUrl}/api/progress/sync?${qs.toString()}`, {
-    method: 'GET',
-    headers: {
-      'Authorization': `Bearer ${token}`
-    }
-  }, retryOptions);
-  return parseResponse(res);
-}
-
-/**
- * 推送/同步指定 bankId 的做题进度到云端
- */
-export async function pushCloudProgressApi({
-  token,
-  bankId = DEFAULT_BANK_ID,
-  answers = {},
-  mistakes = {},
-  expectedVersion = undefined,
-  overwrite = false,
-  resetMap = null,
-  resetQids = null,
-  resetAt = 0,
-  baseUrl = '',
-  retryOptions = {}
-} = {}) {
-  const payload = {
-    bankId: bankId || DEFAULT_BANK_ID,
-    answers,
-    mistakes,
-    overwrite: !!overwrite
-  };
-  if (expectedVersion !== undefined && expectedVersion !== null) {
-    payload.expectedVersion = expectedVersion;
-  }
-  if (!overwrite && resetMap && typeof resetMap === 'object' && Object.keys(resetMap).length > 0) {
-    payload.resetMap = resetMap;
-  } else if (!overwrite && Array.isArray(resetQids) && resetQids.length > 0) {
-    payload.resetQids = resetQids;
-    payload.resetAt = resetAt;
-  }
-  const res = await fetchWithRetry(`${baseUrl}/api/progress/sync`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
-    },
-    body: JSON.stringify(payload)
-  }, retryOptions);
-  return parseResponse(res);
-}
-
 export const KyApi = Object.freeze({
   NetworkError,
   fetchWithRetry,
-  parseResponse,
-  fetchCloudProgressApi,
-  pushCloudProgressApi
+  parseResponse
 });
 
 if (typeof globalThis !== 'undefined') {

@@ -8,7 +8,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MAX_NICKNAME_LENGTH
 } from './constants.js';
-import { HttpError } from './http.js';
+import { HttpError, ErrorCode } from './http.js';
 
 export const DEFAULT_BANK_ID = '2027_1000';
 
@@ -35,25 +35,25 @@ export function isSafeQid(qid) {
 }
 
 export function normalizeUsername(raw) {
-  return typeof raw === 'string' ? raw.normalize('NFKC').trim().toLowerCase() : '';
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
 }
 
 // 仅注册时强校验字符集（登录不限制，保证历史账号不受影响）
 export function assertRegisterUsername(username) {
   if (!username || username.length < MIN_USERNAME_LENGTH || username.length > MAX_USERNAME_LENGTH) {
-    throw new HttpError(400, `账号长度须在 ${MIN_USERNAME_LENGTH} 到 ${MAX_USERNAME_LENGTH} 个字符之间`, 'INVALID_USERNAME');
+    throw new HttpError(400, `账号长度须在 ${MIN_USERNAME_LENGTH} 到 ${MAX_USERNAME_LENGTH} 个字符之间`, ErrorCode.INVALID_USERNAME);
   }
   if (!USERNAME_RE.test(username)) {
-    throw new HttpError(400, '账号仅支持字母、数字及 _ . @ - 符号', 'INVALID_USERNAME');
+    throw new HttpError(400, '账号仅支持字母、数字及 _ . @ - 符号', ErrorCode.INVALID_USERNAME);
   }
 }
 
 export function assertPassword(password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH || !password.trim()) {
-    throw new HttpError(400, `密码长度不能少于 ${MIN_PASSWORD_LENGTH} 位，且不能为纯空白`, 'INVALID_PASSWORD');
+    throw new HttpError(400, `密码长度不能少于 ${MIN_PASSWORD_LENGTH} 位，且不能为纯空白`, ErrorCode.INVALID_PASSWORD);
   }
   if (password.length > MAX_PASSWORD_LENGTH) {
-    throw new HttpError(400, `密码长度不能超过 ${MAX_PASSWORD_LENGTH} 位`, 'INVALID_PASSWORD');
+    throw new HttpError(400, `密码长度不能超过 ${MAX_PASSWORD_LENGTH} 位`, ErrorCode.INVALID_PASSWORD);
   }
 }
 
@@ -74,14 +74,14 @@ export function resolveBankId(raw) {
     return DEFAULT_BANK_ID;
   }
   if (typeof raw !== 'string') {
-    throw new HttpError(400, '无效的题库标识格式', 'INVALID_BANK_ID');
+    throw new HttpError(400, '无效的题库标识格式', ErrorCode.INVALID_BANK_ID);
   }
   const trimmed = raw.trim();
   if (!trimmed) {
     return DEFAULT_BANK_ID;
   }
   if (!BANK_ID_RE.test(trimmed) || FORBIDDEN_PROTO_KEYS.has(trimmed)) {
-    throw new HttpError(400, '题库标识仅允许字母、数字、下划线与短横线（长度 ≤ 32）', 'INVALID_BANK_ID');
+    throw new HttpError(400, '题库标识仅允许字母、数字、下划线与短横线（长度 ≤ 32）', ErrorCode.INVALID_BANK_ID);
   }
   return trimmed;
 }

@@ -88,16 +88,16 @@
 │       ├── sanitize.js               # HTML 与属性安全转义工具
 │       └── modals.js                 # 弹窗/抽屉焦点陷阱、双主题、字号、JSON备份与 PWA
 ├── functions/
-│   ├── _middleware.js                # 全局 API 路由兜底（统一 JSON 405/Allow 与 404）
+│   ├── api/
+│   │   ├── _middleware.js            # 仅作用于 /api/* 的路由兜底（JSON 405/Allow、空体 HEAD 与 404）
+│   │   ├── auth/                     # 注册 (201)、登录、会话校验与原子密码重置
+│   │   ├── admin/                    # 管理员密钥校验与重置码签发
+│   │   └── progress/
+│   │       └── sync.js               # 多题库云端进度拉取 (GET) 与 CAS 合并/覆盖同步 (POST)
 │   ├── schema.sql                    # D1 数据库最新完整建表规范与索引
 │   ├── migrations/
 │   │   ├── 001_add_bank_id.sql       # 老库无损升级复合主键 (user_id, bank_id) 迁移脚本
 │   │   └── 002_indexes_and_constraints.sql # 限流与重置码索引幂等迁移脚本
-│   ├── api/
-│   │   ├── auth/                     # 注册 (201)、登录、会话校验与密码重置
-│   │   ├── admin/                    # 管理员密钥校验与重置码签发
-│   │   └── progress/
-│   │       └── sync.js               # 多题库云端进度拉取 (GET) 与 CAS 合并/覆盖同步 (POST)
 │   └── utils/                        # Web Crypto 鉴权、原子限流、自动迁移、校验与 HTTP 辅助
 └── tests/                            # 基于 node:test 的 7 套零依赖自动化回归测试套件
 ```
@@ -107,7 +107,7 @@
 ## 🚀 本地开发与测试
 
 ### 1. 环境准备
-需要安装 **Node.js 20+**。克隆项目后，根据模板创建本地 Wrangler 配置文件（该文件已被 `.gitignore` 忽略，不会被提交至仓库）：
+需要安装 **Node.js 22+**。克隆项目后，根据模板创建本地 Wrangler 配置文件（该文件已被 `.gitignore` 忽略，不会被提交至仓库）：
 
 ```bash
 cp wrangler.toml.example wrangler.toml
@@ -141,9 +141,10 @@ npm run build
 ## ✅ 发布前检查清单
 
 1. **版本号三端同步**：修改前端静态资源后，同步更新 `js/config.js` (`ASSET_VERSION`)、`sw.js` (`ASSET_VER`) 和 `index.html` (`?v=...`)。
-2. **CSP 内联脚本哈希同步**：若修改 `index.html` 头部内联脚本，必须重新计算 SHA-256 并同步更新 `_headers` 中的 `Content-Security-Policy`。
-3. **构建产物隔离**：确认 `npm run build` 成功且 `dist/` 内不包含 `wrangler.toml`、`tests/`、`functions/`、`package.json` 或文档文件。
-4. **自动化校验**：推送前确保 `npm test` 通过，GitHub Actions CI 将自动复核语法、测试、构建隔离、版本同步、CSS 括号平衡、`_headers` 结构与题库 Schema。
+2. **题库缓存版本同步**：修改 `data/banks/*.json` 内容后，**必须**同步更新 `data/catalog.json` 中对应条目的 `version` 与 `sha256` 前 12 位（CI 会强制校验，避免 Cache-First 永久命中旧题库）。
+3. **CSP 内联脚本哈希同步**：若修改 `index.html` 头部内联脚本，必须重新计算 SHA-256 并同步更新 `_headers` 中的 `Content-Security-Policy`（CI 自动校验）。
+4. **构建产物隔离**：确认 `npm run build` 成功且 `dist/` 包含 `sw.js` 中全部 `CORE_SHELL_ASSETS`、且不包含 `wrangler.toml`、`tests/`、`functions/`、`package.json` 或文档文件。
+5. **自动化校验**：推送前确保 `npm test` 通过，GitHub Actions CI（Node 22）将自动复核语法（含 `sw.js`）、测试、构建隔离、版本与 CSP 哈希同步、`manifest.json`、CSS 括号平衡、`_headers` 结构与题库 Schema。
 
 ---
 

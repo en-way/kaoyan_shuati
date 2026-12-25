@@ -23,12 +23,33 @@ import {
 } from '../core/quiz.js';
 import { gradeChapterExam } from '../core/exam.js';
 
+const MAX_RESET_QIDS = 2000;
+
+function cloneUserData(data) {
+  const src = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone({
+        answers: (src.answers && typeof src.answers === 'object' && !Array.isArray(src.answers)) ? src.answers : {},
+        mistakes: (src.mistakes && typeof src.mistakes === 'object' && !Array.isArray(src.mistakes)) ? src.mistakes : {}
+      });
+    } catch (_) {}
+  }
+  return JSON.parse(JSON.stringify({
+    answers: (src.answers && typeof src.answers === 'object' && !Array.isArray(src.answers)) ? src.answers : {},
+    mistakes: (src.mistakes && typeof src.mistakes === 'object' && !Array.isArray(src.mistakes)) ? src.mistakes : {}
+  }));
+}
+
 export const DB = {
   catalog: null,
   currentBankId: DEFAULT_BANK_ID,
   questionsData: null,
   questionsMap: {},
   _storageWriteBlocked: false,
+  _blockedBanks: new Set(),
+  _corruptBackedUp: new Set(),
+  _overwriteSeq: Object.create(null),
   _lastSaveOk: true,
   _bankLoadSeq: 0,
   _bankLoadController: null,
@@ -40,6 +61,19 @@ export const DB = {
       return;
     }
     delete this._userDataCache[bankId];
+  },
+
+  cancelPendingBankLoad() {
+    this._bankLoadSeq++;
+    if (this._bankLoadController) {
+      try { this._bankLoadController.abort(); } catch (_) {}
+      this._bankLoadController = null;
+    }
+  },
+
+  getOverwriteSeq(bankId = this.currentBankId) {
+    const keys = this.getActiveKeys(bankId);
+    return this._overwriteSeq[keys.bankId] || 0;
   },
 
   /**
@@ -234,8 +268,11 @@ export const DB = {
           ? await fetchImpl(url, { signal: controller.signal })
           : await fetchImpl(url);
         if (res && res.ok) {
-          loadedData = await res.json();
-          break;
+          const parsedJson = await res.json();
+          if (parsedJson && Array.isArray(parsedJson.questions)) {
+            loadedData = parsedJson;
+            break;
+          }
         }
       } catch (e) {
         if (seq !== this._bankLoadSeq) return false;
@@ -277,15 +314,18 @@ export const DB = {
    * 切换当前题库
    */
   async switchBank(bankId, fetchImpl = globalThis.fetch) {
-    if (!bankId || (bankId === this.currentBankId && this.questionsData)) {
+    if (!bankId) return true;
+    if (bankId === this.currentBankId && this.questionsData) {
+      this.cancelPendingBankLoad();
       return true;
     }
-    this._storageWriteBlocked = false;
+    this._blockedBanks.delete(bankId);
+    this._storageWriteBlocked = this._blockedBanks.has(this.currentBankId);
     return this.loadBankQuestions(bankId, fetchImpl);
   },
 
   /**
-   * 读取指定题库（默认当前题库）的用户做题与错题记录（带 raw 字符串校验的内存缓存）
+   * 读取指定题库（默认当前题库）的用户做题与错题记录（返回克隆副本，防止原地修改污染缓存）
    */
   getUserData(bankId = this.currentBankId) {
     const storage = this._getStorage();
@@ -300,22 +340,29 @@ export const DB = {
     if (raw) {
       const cached = this._userDataCache[keys.bankId];
       if (cached && cached.raw === raw && cached.storage === storage) {
-        this._storageWriteBlocked = false;
-        return cached.data;
+        this._blockedBanks.delete(keys.bankId);
+        if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
+        return cloneUserData(cached.data);
       }
       try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           if (!parsed.answers || typeof parsed.answers !== 'object' || Array.isArray(parsed.answers)) parsed.answers = {};
           if (!parsed.mistakes || typeof parsed.mistakes !== 'object' || Array.isArray(parsed.mistakes)) parsed.mistakes = {};
-          this._storageWriteBlocked = false;
-          this._userDataCache[keys.bankId] = { raw, storage, data: parsed };
+          this._blockedBanks.delete(keys.bankId);
+          if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
+          this._userDataCache[keys.bankId] = { raw, storage, data: cloneUserData(parsed) };
           return parsed;
         }
       } catch (e) {
         console.error('Critical: LocalStorage corrupted, isolating bad data:', e);
-        this._lsSet(`kaoyan_corrupt_bak_${keys.bankId}_${Date.now()}`, raw);
-        this._storageWriteBlocked = true;
+        const dedupKey = `${keys.bankId}:${raw.length}:${raw.slice(0, 32)}`;
+        if (!this._corruptBackedUp.has(dedupKey)) {
+          this._corruptBackedUp.add(dedupKey);
+          this._lsSet(`kaoyan_corrupt_bak_${keys.bankId}_${Date.now()}`, raw);
+        }
+        this._blockedBanks.add(keys.bankId);
+        if (keys.bankId === this.currentBankId) this._storageWriteBlocked = true;
       }
     }
     return { answers: {}, mistakes: {} };
@@ -325,28 +372,26 @@ export const DB = {
    * 保存指定题库（默认当前题库）的用户做题与错题记录
    */
   saveUserData(data, bankId = this.currentBankId) {
-    if (this._storageWriteBlocked) {
+    const keys = this.getActiveKeys(bankId);
+    if (this._blockedBanks.has(keys.bankId) || (keys.bankId === this.currentBankId && this._storageWriteBlocked)) {
       console.warn('Storage write blocked due to corrupted data isolation protection.');
       this._lastSaveOk = false;
       return false;
     }
-    if (!this._getStorage()) {
+    const storage = this._getStorage();
+    if (!storage) {
       this._lastSaveOk = false;
       return false;
     }
 
-    const keys = this.getActiveKeys(bankId);
-    const normalized = {
-      answers: (data && data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers)) ? data.answers : {},
-      mistakes: (data && data.mistakes && typeof data.mistakes === 'object' && !Array.isArray(data.mistakes)) ? data.mistakes : {}
-    };
+    const normalized = cloneUserData(data);
     const serialized = JSON.stringify(normalized);
 
     const ok = this._lsSet(keys.PROGRESS, serialized);
     this._lastSaveOk = ok;
     if (!ok) return false;
 
-    this._userDataCache[keys.bankId] = { raw: serialized, storage: this._getStorage(), data: normalized };
+    this._userDataCache[keys.bankId] = { raw: serialized, storage, data: normalized };
 
     if (keys.LEGACY_PROGRESS) {
       this._lsSet(keys.LEGACY_PROGRESS, serialized);
@@ -363,10 +408,11 @@ export const DB = {
   setPendingOverwrite(flag, bankId = this.currentBankId) {
     const keys = this.getActiveKeys(bankId);
     if (flag) {
-      this._lsSet(keys.PENDING_OVERWRITE, 'true');
-    } else {
-      this._lsRemove(keys.PENDING_OVERWRITE);
+      this._overwriteSeq[keys.bankId] = (this._overwriteSeq[keys.bankId] || 0) + 1;
+      return this._lsSet(keys.PENDING_OVERWRITE, 'true');
     }
+    this._lsRemove(keys.PENDING_OVERWRITE);
+    return true;
   },
 
   hasPendingOverwrite(bankId = this.currentBankId) {
@@ -375,7 +421,7 @@ export const DB = {
   },
 
   /**
-   * 记录/读取章节局部重置范围（逐题独立时间戳 resetMap，兼容旧版 { qids, resetAt } 格式）
+   * 记录/读取章节局部重置范围（逐题独立时间戳 resetMap，旧版缺省/非法 resetAt 的条目安全丢弃避免误删新答案）
    */
   getPendingChapterReset(bankId = this.currentBankId) {
     const keys = this.getActiveKeys(bankId);
@@ -385,16 +431,22 @@ export const DB = {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.resetMap && typeof parsed.resetMap === 'object' && !Array.isArray(parsed.resetMap)) {
         const cleanMap = {};
+        let maxTs = 0;
         for (const [qid, ts] of Object.entries(parsed.resetMap)) {
-          if (isSafeQid(qid) && Number.isFinite(ts) && ts > 0) cleanMap[qid] = ts;
+          if (isSafeQid(qid) && Number.isFinite(ts) && ts > 0) {
+            cleanMap[qid] = ts;
+            if (ts > maxTs) maxTs = ts;
+          }
         }
         const qids = Object.keys(cleanMap);
         if (qids.length > 0) {
-          const maxTs = Math.max(...Object.values(cleanMap));
           return { resetMap: cleanMap, qids, resetAt: maxTs };
         }
       } else if (parsed && Array.isArray(parsed.qids) && parsed.qids.length > 0) {
-        const ts = Number.isFinite(parsed.resetAt) && parsed.resetAt > 0 ? parsed.resetAt : Date.now();
+        if (!Number.isFinite(parsed.resetAt) || parsed.resetAt <= 0) {
+          return null;
+        }
+        const ts = parsed.resetAt;
         const cleanMap = {};
         for (const qid of parsed.qids) {
           if (isSafeQid(qid)) cleanMap[qid] = ts;
@@ -409,7 +461,7 @@ export const DB = {
   },
 
   addPendingChapterReset(qids, bankId = this.currentBankId, resetAt = Date.now()) {
-    if (!Array.isArray(qids) || qids.length === 0) return;
+    if (!Array.isArray(qids) || qids.length === 0) return true;
     const keys = this.getActiveKeys(bankId);
     const existing = this.getPendingChapterReset(bankId);
     const nextMap = existing && existing.resetMap ? { ...existing.resetMap } : {};
@@ -419,9 +471,33 @@ export const DB = {
         nextMap[qid] = Math.max(nextMap[qid] || 0, safeTs);
       }
     }
-    this._lsSet(keys.PENDING_CHAPTER_RESET, JSON.stringify({
+    if (Object.keys(nextMap).length > MAX_RESET_QIDS) {
+      // 超出后端单次上限时升级为整库 overwrite 快照覆盖，避免永久卡在 HTTP 400
+      this._lsRemove(keys.PENDING_CHAPTER_RESET);
+      return this.setPendingOverwrite(true, bankId);
+    }
+    return this._lsSet(keys.PENDING_CHAPTER_RESET, JSON.stringify({
       resetMap: nextMap
     }));
+  },
+
+  prunePendingChapterReset(sentMap, bankId = this.currentBankId) {
+    if (!sentMap || typeof sentMap !== 'object') return;
+    const keys = this.getActiveKeys(bankId);
+    const current = this.getPendingChapterReset(bankId);
+    if (!current || !current.resetMap) return;
+    const remaining = {};
+    for (const [qid, curTs] of Object.entries(current.resetMap)) {
+      const sentTs = sentMap[qid];
+      if (!Number.isFinite(sentTs) || curTs > sentTs) {
+        remaining[qid] = curTs;
+      }
+    }
+    if (Object.keys(remaining).length === 0) {
+      this._lsRemove(keys.PENDING_CHAPTER_RESET);
+    } else {
+      this._lsSet(keys.PENDING_CHAPTER_RESET, JSON.stringify({ resetMap: remaining }));
+    }
   },
 
   clearPendingChapterReset(bankId = this.currentBankId) {
@@ -452,15 +528,16 @@ export const DB = {
   mergeFromCompact(cloudData, bankId = this.currentBankId) {
     const current = this.getUserData(bankId);
     const merged = mergeFromCompactPayload(current, cloudData);
-    this._storageWriteBlocked = false;
     const keys = this.getActiveKeys(bankId);
+    this._blockedBanks.delete(keys.bankId);
+    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
     const storage = this._getStorage();
     if (storage) {
       const s = JSON.stringify(merged);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
       if (ok) {
-        this._userDataCache[keys.bankId] = { raw: s, storage, data: merged };
+        this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(merged) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
       }
     }
@@ -472,15 +549,16 @@ export const DB = {
 
   setFromCloud(cloudData, bankId = this.currentBankId) {
     const newUserData = snapshotFromCompactPayload(cloudData);
-    this._storageWriteBlocked = false;
     const keys = this.getActiveKeys(bankId);
+    this._blockedBanks.delete(keys.bankId);
+    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
     const storage = this._getStorage();
     if (storage) {
       const s = JSON.stringify(newUserData);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
       if (ok) {
-        this._userDataCache[keys.bankId] = { raw: s, storage, data: newUserData };
+        this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(newUserData) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
       }
     }
@@ -589,7 +667,10 @@ export const DB = {
           is_flagged: Boolean(draft.is_flagged)
         };
       } else if (draft.is_flagged !== undefined) {
-        flaggedOnly[qid] = Boolean(draft.is_flagged);
+        flaggedOnly[qid] = {
+          is_flagged: Boolean(draft.is_flagged),
+          time_spent: Number.isFinite(draft.time_spent) && draft.time_spent >= 0 ? draft.time_spent : 0
+        };
       }
     }
 
@@ -600,12 +681,12 @@ export const DB = {
     for (const [qid, gradedAns] of Object.entries(isolatedSession.answers)) {
       userData.answers[qid] = { ...(userData.answers[qid] || {}), ...gradedAns };
     }
-    for (const [qid, flagVal] of Object.entries(flaggedOnly)) {
+    for (const [qid, flagInfo] of Object.entries(flaggedOnly)) {
       if (userData.answers[qid]) {
-        userData.answers[qid].is_flagged = flagVal;
+        userData.answers[qid].is_flagged = flagInfo.is_flagged;
         userData.answers[qid].updated_at = submitIso;
-      } else if (flagVal) {
-        userData.answers[qid] = { selected: [], time_spent: 0, is_flagged: true, updated_at: submitIso };
+      } else if (flagInfo.is_flagged) {
+        userData.answers[qid] = { selected: [], time_spent: flagInfo.time_spent, is_flagged: true, updated_at: submitIso };
       }
     }
     for (const [qid, gradedMis] of Object.entries(isolatedSession.mistakes)) {
@@ -633,7 +714,7 @@ export const DB = {
 
   resetChapter(part, chapter) {
     const userData = this.getUserData();
-    if (this._storageWriteBlocked) {
+    if (this._blockedBanks.has(this.currentBankId) || this._storageWriteBlocked) {
       return { success: false, cleared_count: 0 };
     }
     const allQuestions = (this.questionsData && this.questionsData.questions) || [];
@@ -653,7 +734,10 @@ export const DB = {
       this.invalidateUserDataCache(this.currentBankId);
       return { success: false, cleared_count: 0 };
     }
-    this.addPendingChapterReset(chQIds, this.currentBankId, Date.now());
+    const resetMetaSaved = this.addPendingChapterReset(chQIds, this.currentBankId, Date.now());
+    if (!resetMetaSaved) {
+      return { success: false, cleared_count: chQIds.length, error: 'pending_reset_write_failed' };
+    }
     return { success: true, cleared_count: chQIds.length };
   },
 
@@ -766,11 +850,14 @@ export const DB = {
       finalUserData = { answers: cleanAnswers, mistakes: cleanMistakes };
     }
 
-    this._storageWriteBlocked = false;
+    this._blockedBanks.delete(targetBankId);
+    if (targetBankId === this.currentBankId) this._storageWriteBlocked = false;
     if (!this.saveUserData(finalUserData, targetBankId)) {
       this.invalidateUserDataCache(targetBankId);
       return { success: false, error: '本地存储空间已满，导入失败' };
     }
+    this.clearPendingChapterReset(targetBankId);
+    this.setPendingOverwrite(false, targetBankId);
     return {
       success: true,
       bankId: targetBankId,

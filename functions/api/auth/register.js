@@ -15,11 +15,13 @@ export async function onRequestPost({ request, env }) {
     const body = await readJsonBody(request, MAX_AUTH_BODY_BYTES);
 
     const ip = getClientIp(request);
-    const regBucket = ip ? `register_ip:${ip}` : '';
-    const probeBucket = ip ? `register_probe_ip:${ip}` : '';
+    const regBucket = `register_ip:${ip}`;
+    const probeBucket = `register_probe_ip:${ip}`;
     const now = Date.now();
-    await assertNotRateLimited(db, regBucket, now);
-    await assertNotRateLimited(db, probeBucket, now);
+    await Promise.all([
+      assertNotRateLimited(db, regBucket, now),
+      assertNotRateLimited(db, probeBucket, now)
+    ]);
 
     const username = normalizeUsername(body.username);
     assertRegisterUsername(username);
@@ -47,7 +49,8 @@ export async function onRequestPost({ request, env }) {
         ).bind(userId, DEFAULT_BANK_ID, '{}', '{}', '{}', now)
       ]);
     } catch (e) {
-      if (/UNIQUE|constraint/i.test(String(e && e.message))) {
+      const msg = String(e && e.message);
+      if (/UNIQUE constraint failed/i.test(msg) && /users\.username/i.test(msg)) {
         await recordRateLimitAttempt(db, probeBucket, RATE_LIMIT_POLICIES.REGISTER_PROBE_IP, now);
         throw new HttpError(409, '该账号已被注册，请直接登录或换一个账号');
       }

@@ -1,5 +1,5 @@
 import { getJwtSecret, verifyPassword, verifyDummyPassword, signJwt } from '../../utils/auth.js';
-import { jsonResponse, handleError, requireDb, readJsonBody, HttpError } from '../../utils/http.js';
+import { jsonResponse, handleError, requireDb, readJsonBody, HttpError, ErrorCode } from '../../utils/http.js';
 import { normalizeUsername } from '../../utils/validate.js';
 import {
   MAX_AUTH_BODY_BYTES,
@@ -27,17 +27,19 @@ export async function onRequestPost({ request, env }) {
     const username = normalizeUsername(body.username);
     const password = typeof body.password === 'string' ? body.password : '';
     if (!username || username.length > MAX_USERNAME_LENGTH || !password || password.length > MAX_PASSWORD_LENGTH) {
-      throw new HttpError(400, '请输入账号与密码');
+      throw new HttpError(400, '请输入账号与密码', ErrorCode.BAD_REQUEST);
     }
 
     const ip = getClientIp(request);
-    const ipBucket = ip ? `login_ip:${ip}` : '';
-    const userBucket = ip ? `login_user:${ip}:${username}` : '';
+    const ipBucket = `login_ip:${ip}`;
+    const userBucket = `login_user:${ip}:${username}`;
     const accountBucket = `login_account:${username}`;
     const now = Date.now();
-    await assertNotRateLimited(db, ipBucket, now);
-    await assertNotRateLimited(db, userBucket, now);
-    await assertNotRateLimited(db, accountBucket, now);
+    await Promise.all([
+      assertNotRateLimited(db, ipBucket, now),
+      assertNotRateLimited(db, userBucket, now),
+      assertNotRateLimited(db, accountBucket, now)
+    ]);
 
     const user = await db.prepare(
       'SELECT id, username, nickname, password_hash, salt, token_version, hash_iters FROM users WHERE username = ?'
@@ -51,13 +53,18 @@ export async function onRequestPost({ request, env }) {
     }
 
     if (!user || !passwordOk) {
-      await recordRateLimitAttempt(db, ipBucket, RATE_LIMIT_POLICIES.LOGIN_IP, now);
-      await recordRateLimitAttempt(db, userBucket, RATE_LIMIT_POLICIES.LOGIN_USER, now);
-      await recordRateLimitAttempt(db, accountBucket, RATE_LIMIT_POLICIES.LOGIN_ACCOUNT, now);
-      throw new HttpError(401, '账号不存在或密码错误', 'INVALID_CREDENTIALS');
+      await Promise.all([
+        recordRateLimitAttempt(db, ipBucket, RATE_LIMIT_POLICIES.LOGIN_IP, now),
+        recordRateLimitAttempt(db, userBucket, RATE_LIMIT_POLICIES.LOGIN_USER, now),
+        recordRateLimitAttempt(db, accountBucket, RATE_LIMIT_POLICIES.LOGIN_ACCOUNT, now)
+      ]);
+      throw new HttpError(401, '账号不存在或密码错误', ErrorCode.INVALID_CREDENTIALS);
     }
 
-    await clearRateLimit(db, userBucket);
+    await Promise.all([
+      clearRateLimit(db, userBucket),
+      clearRateLimit(db, accountBucket)
+    ]);
 
     const tv = Number.isFinite(user.token_version) ? user.token_version : 1;
     const token = await signJwt({ id: user.id, username: user.username, nickname: user.nickname, tv }, env);

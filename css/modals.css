@@ -551,6 +551,7 @@
 .report-row:last-child { border-bottom: none; }
 .row-correct { background: var(--md-success-container); color: var(--md-on-success-container); }
 .row-wrong { background: var(--md-error-container); color: var(--md-on-error-container); }
+.row-unanswered { background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 
 .report-ans-code {
   font-family: var(--font-mono);

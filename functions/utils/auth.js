@@ -13,9 +13,6 @@ import {
 } from './constants.js';
 import { ErrorCode } from './http.js';
 
-// 向后兼容：sync.js 仍从 auth.js 引入这两个函数
-export { jsonResponse, errorResponse } from './http.js';
-
 // 配置缺失异常（handleError 会统一转为 500 且不泄露细节）
 export class ConfigError extends Error {
   constructor(message) {
@@ -181,7 +178,12 @@ function getHmacKey(secret) {
       { name: 'HMAC', hash: 'SHA-256' },
       false,
       ['sign', 'verify']
-    );
+    ).catch((err) => {
+      if (hmacKeyEntry && hmacKeyEntry.pending === pending) {
+        hmacKeyEntry = null;
+      }
+      throw err;
+    });
     hmacKeyEntry = { secret, pending };
   }
   return hmacKeyEntry.pending;

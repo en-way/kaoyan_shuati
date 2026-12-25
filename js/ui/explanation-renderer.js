@@ -165,7 +165,13 @@ export const explanationMethods = {
         const resIcon = document.getElementById('sideResultIcon');
         const resText = document.getElementById('sideResultText');
         if (banner) {
-          if (this.state.isEvaluated && q.is_correct !== null && q.is_correct !== undefined) {
+          const isUnansweredReview = this.state.practiceMode === 'exam_review' && (q.is_correct === null || q.is_correct === undefined);
+          if (isUnansweredReview) {
+            banner.style.display = 'flex';
+            banner.className = 'side-result-banner is-wrong';
+            if (resIcon) resIcon.innerHTML = icon('info', { size: 18 });
+            if (resText) resText.textContent = `未作答 · 标准答案: ${q.answer || '—'}`;
+          } else if (this.state.isEvaluated && q.is_correct !== null && q.is_correct !== undefined) {
             banner.style.display = 'flex';
             if (q.is_correct) {
               banner.className = 'side-result-banner is-correct';

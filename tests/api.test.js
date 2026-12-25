@@ -109,4 +109,29 @@ describe('js/api.js 网络重试、4xx 快速失败与超时控制', () => {
     assert.equal(parsed.code, null);
     assert.match(parsed.error, /500/);
   });
+
+  it('429 限流响应不重试且 201 Created 解析为 ok: true', async () => {
+    let calls = 0;
+    const res429 = await fetchWithRetry('https://kaoyan.test/api/auth/login', {}, {
+      maxRetries: 2,
+      timeoutMs: 1000,
+      backoffMs: [5, 5],
+      fetchImpl: async () => {
+        calls++;
+        return new Response(JSON.stringify({ success: false, code: 'RATE_LIMITED', error: 'too many' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '60' }
+        });
+      }
+    });
+    assert.equal(calls, 1);
+    assert.equal(res429.status, 429);
+
+    const parsed201 = await parseResponse(new Response(JSON.stringify({ success: true, token: 't' }), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+    assert.equal(parsed201.ok, true);
+    assert.equal(parsed201.status, 201);
+  });
 });

@@ -6,7 +6,9 @@ import { onRequestGet as meGet } from '../functions/api/auth/me.js';
 import { onRequestPost as resetPost } from '../functions/api/auth/reset-password.js';
 import { onRequestPost as verifyAdminPost } from '../functions/api/admin/verify-secret.js';
 import { onRequestPost as genResetPost } from '../functions/api/admin/generate-reset-code.js';
-import { signJwt, hashResetCode } from '../functions/utils/auth.js';
+import { signJwt } from '../functions/utils/auth.js';
+import { getClientIp } from '../functions/utils/rate-limit.js';
+import { onRequest as apiMiddleware } from '../functions/api/_middleware.js';
 import { resetMigrationCacheForTest } from '../functions/utils/db-migrate.js';
 import { PBKDF2_ITERATIONS } from '../functions/utils/constants.js';
 
@@ -136,7 +138,8 @@ function createAuthMockDb() {
         }
         if (s.startsWith('UPDATE password_resets SET used = 1 WHERE id = ? AND used = 0')) {
           const r = resets.get(args[0]);
-          if (r && r.used === 0) {
+          const nowTs = args[1];
+          if (r && r.used === 0 && (nowTs === undefined || r.expires_at > nowTs)) {
             r.used = 1;
             return { meta: { changes: 1 } };
           }
@@ -144,10 +147,29 @@ function createAuthMockDb() {
         }
         if (s.startsWith('UPDATE password_resets SET failed_attempts = failed_attempts + 1')) {
           const r = resets.get(args[0]);
-          if (r) r.failed_attempts += 1;
-          return { meta: { changes: r ? 1 : 0 } };
+          const maxAtt = args[1];
+          const nowTs = args[2];
+          if (r && r.used === 0 && r.failed_attempts < maxAtt && r.expires_at > nowTs) {
+            r.failed_attempts += 1;
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 0 } };
         }
         if (s.startsWith('UPDATE users SET password_hash = ?')) {
+          if (s.includes('EXISTS')) {
+            const [password_hash, salt, hash_iters, updated_at, id, resetId, nowTs] = args;
+            const u = usersById.get(id);
+            const r = resets.get(resetId);
+            if (u && r && r.used === 0 && r.expires_at > nowTs) {
+              u.password_hash = password_hash;
+              u.salt = salt;
+              u.token_version = (Number.isFinite(u.token_version) ? u.token_version : 1) + 1;
+              u.hash_iters = hash_iters;
+              u.updated_at = updated_at;
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 0 } };
+          }
           const [password_hash, salt, token_version, hash_iters, updated_at, id] = args;
           const u = usersById.get(id);
           if (u) {
@@ -165,9 +187,11 @@ function createAuthMockDb() {
   }
 
   async function batch(stmts) {
+    const out = [];
     for (const st of stmts) {
-      await st.run();
+      out.push(await st.run());
     }
+    return out;
   }
 
   return { users, usersById, progress, rateLimits, resets, prepare, batch };
@@ -405,5 +429,52 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
       env
     });
     assert.equal(ctRes.status, 415);
+  });
+
+  it('回归: 缺失 cf-connecting-ip 回退 unknown、IPv6 /64 规范化、api/_middleware 正确拦截 HEAD/404/405', async () => {
+    // 1. 缺失 cf-connecting-ip 不再 fail-open 返回空字符串
+    assert.equal(getClientIp(new Request('https://kaoyan.test/api/auth/login')), 'unknown');
+
+    // 2. IPv6 压缩零、前导零与 IPv4 映射归一化
+    assert.equal(
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '2001:db8::a:1:1' } })),
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '2001:0db8:0000:0000::b:2:2' } }))
+    );
+    assert.equal(
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '2001:db8::1' } })),
+      '2001:db8:0:0::/64'
+    );
+    assert.equal(
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '::ffff:203.0.113.10' } })),
+      '203.0.113.10'
+    );
+
+    // 3. functions/api/_middleware.js: HEAD 405 无 body、/api/ 404 JSON、大小写/双斜杠 404
+    const headRes = await apiMiddleware({
+      request: new Request('https://kaoyan.test/api/auth/me', { method: 'HEAD' }),
+      next: () => new Response('should-not-run')
+    });
+    assert.equal(headRes.status, 405);
+    assert.equal(headRes.headers.get('Allow'), 'GET');
+    assert.equal(await headRes.text(), '');
+
+    const rootApiRes = await apiMiddleware({
+      request: new Request('https://kaoyan.test/api/', { method: 'GET' }),
+      next: () => new Response('should-not-run')
+    });
+    assert.equal(rootApiRes.status, 404);
+    assert.equal((await rootApiRes.json()).code, 'NOT_FOUND');
+
+    const upperRes = await apiMiddleware({
+      request: new Request('https://kaoyan.test/API/auth/me', { method: 'GET' }),
+      next: () => new Response('should-not-run')
+    });
+    assert.equal(upperRes.status, 404);
+
+    const dupSlashRes = await apiMiddleware({
+      request: new Request('https://kaoyan.test/api//auth/me', { method: 'GET' }),
+      next: () => new Response('should-not-run')
+    });
+    assert.equal(dupSlashRes.status, 404);
   });
 });

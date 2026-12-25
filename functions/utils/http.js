@@ -44,7 +44,10 @@ const STATUS_TO_CODE = {
 const BASE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff'
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Strict-Transport-Security': 'max-age=15552000; includeSubDomains'
 };
 
 export function jsonResponse(data, status = 200, extraHeaders = null) {
@@ -92,17 +95,26 @@ export function requireDb(env) {
   return env.DB;
 }
 
-// 读取并校验 JSON 请求体：校验 Content-Type、流式限制字节上限，且必须是普通 JSON 对象
+// 读取并校验 JSON 请求体：先校验 Content-Length 与 Content-Type，再流式限制字节上限与严格 UTF-8 解码
 export async function readJsonBody(request, maxBytes, { allowEmpty = false } = {}) {
   const rawContentLength = request.headers.get('content-length');
+  let declaredLength = null;
   if (rawContentLength !== null && rawContentLength.trim() !== '') {
     if (!/^\d+$/.test(rawContentLength.trim())) {
       throw new HttpError(400, '无效的 Content-Length 请求头', ErrorCode.BAD_REQUEST);
     }
-    const declared = parseInt(rawContentLength.trim(), 10);
-    if (declared > maxBytes) {
+    declaredLength = parseInt(rawContentLength.trim(), 10);
+    if (declaredLength > maxBytes) {
       throw new HttpError(413, '请求体过大', ErrorCode.PAYLOAD_TOO_LARGE);
     }
+  }
+
+  // 防跨站 text/plain 简单 POST 绕过预检请求：在读取/解码大包前拦截非 JSON Content-Type
+  const contentType = (request.headers.get('content-type') || '').toLowerCase();
+  const mediaType = contentType.split(';')[0].trim();
+  const mustHaveJsonHeader = !allowEmpty || (declaredLength !== null && declaredLength > 0);
+  if (mustHaveJsonHeader && mediaType !== 'application/json') {
+    throw new HttpError(415, '请求头 Content-Type 必须为 application/json', ErrorCode.UNSUPPORTED_MEDIA_TYPE);
   }
 
   let text = '';
@@ -137,9 +149,6 @@ export async function readJsonBody(request, maxBytes, { allowEmpty = false } = {
     return {};
   }
 
-  // 防跨站 text/plain 简单 POST 绕过预检请求
-  const contentType = (request.headers.get('content-type') || '').toLowerCase();
-  const mediaType = contentType.split(';')[0].trim();
   if (mediaType !== 'application/json') {
     throw new HttpError(415, '请求头 Content-Type 必须为 application/json', ErrorCode.UNSUPPORTED_MEDIA_TYPE);
   }

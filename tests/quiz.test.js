@@ -211,4 +211,11 @@ describe('js/core/quiz.js & js/core/exam.js 纯函数判题与统计引擎', () 
     assert.equal(userData.mistakes.Q_0001.mastered, true);
     assert.equal(userData.mistakes.Q_0001.last_wrong_time, nowIso);
   });
+
+  it('decodeCompactAnswer / decodeCompactMistake: cloudTime 为 0 或缺失时保留 epoch 0 而非 Date.now()', () => {
+    const ans = decodeCompactAnswer(['A', 1, 0, 0]);
+    assert.equal(ans.updated_at, new Date(0).toISOString());
+    const mis = decodeCompactMistake([2, 'AC', 0, 0], 'Q_0002');
+    assert.equal(mis.last_wrong_time, new Date(0).toISOString());
+  });
 });

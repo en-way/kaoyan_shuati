@@ -43,7 +43,11 @@ function safeParseObject(raw) {
 export async function onRequestOptions() {
   return new Response(null, {
     status: 204,
-    headers: { Allow: 'GET, POST, OPTIONS', 'Cache-Control': 'no-store' }
+    headers: {
+      Allow: 'GET, POST, OPTIONS',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    }
   });
 }
 
@@ -52,7 +56,7 @@ export function getItemTime(item, now = Date.now()) {
   if (!item) return 0;
   if (Array.isArray(item)) return clampItemTime(Number.isFinite(item[2]) ? item[2] : 0, now);
   if (typeof item === 'object') {
-    if (Number.isFinite(item.time)) return clampItemTime(item.time, now);
+    if (Number.isFinite(item.time) && item.time > 0) return clampItemTime(item.time, now);
     if (item.time && !isNaN(Date.parse(item.time))) return clampItemTime(Date.parse(item.time), now);
     if (item.updated_at && !isNaN(Date.parse(item.updated_at))) return clampItemTime(Date.parse(item.updated_at), now);
     if (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time))) return clampItemTime(Date.parse(item.last_wrong_time), now);
@@ -72,7 +76,7 @@ export function toCompactAnswer(item, now = Date.now()) {
   }
   const choice = normalizeChoice(item.choice !== undefined ? item.choice : item.selected);
   const isCorr = (item.is_correct === true || item.correct === true) ? 1 : ((item.is_correct === false || item.correct === false) ? 0 : -1);
-  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.updated_at && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
+  const rawTime = (Number.isFinite(item.time) && item.time > 0) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.updated_at && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
   const time = clampItemTime(rawTime, now);
   const isFlagged = (item.is_flagged || item.flagged) ? 1 : 0;
   return [choice, isCorr, time, isFlagged];
@@ -196,7 +200,9 @@ export async function onRequestPost(context) {
     const body = await readJsonBody(request, MAX_SYNC_BODY_BYTES);
     await ensureMultiBankSchema(env.DB);
     const url = new URL(request.url);
-    const rawBankId = (body && body.bankId !== undefined) ? body.bankId : url.searchParams.get('bankId');
+    const rawBankId = (body && body.bankId !== undefined && body.bankId !== null && body.bankId !== '')
+      ? body.bankId
+      : url.searchParams.get('bankId');
     const bankId = resolveBankId(rawBankId);
 
     const {
@@ -212,6 +218,9 @@ export async function onRequestPost(context) {
     const hasExpectedVersion = expectedVersionRaw !== undefined && expectedVersionRaw !== null && expectedVersionRaw !== '';
     let expectedVersion = null;
     if (hasExpectedVersion) {
+      if (typeof expectedVersionRaw !== 'number' && typeof expectedVersionRaw !== 'string') {
+        throw new HttpError(400, '无效的版本号 expectedVersion', ErrorCode.BAD_REQUEST);
+      }
       const trimmedVer = String(expectedVersionRaw).trim();
       if (!/^\d+$/.test(trimmedVer)) {
         throw new HttpError(400, '无效的版本号 expectedVersion', ErrorCode.BAD_REQUEST);
@@ -377,16 +386,26 @@ export async function onRequestPost(context) {
     const nextVersion = hasCloudRow ? cloudVersion + 1 : 1;
 
     // 写入 D1：原子 CAS 乐观锁更新 / 首次互斥插入（使用 IS 处理潜在 NULL version）
-    const writeRes = hasCloudRow
-      ? await env.DB.prepare(
-          `UPDATE user_progress
-           SET answers_data = ?, mistakes_data = ?, version = ?, updated_at = ?
-           WHERE user_id = ? AND bank_id = ? AND version IS ?`
-        ).bind(answersJson, mistakesJson, nextVersion, now, authUser.id, bankId, cloudVersionRaw).run()
-      : await env.DB.prepare(
+    let writeRes;
+    if (hasCloudRow) {
+      writeRes = await env.DB.prepare(
+        `UPDATE user_progress
+         SET answers_data = ?, mistakes_data = ?, version = ?, updated_at = ?
+         WHERE user_id = ? AND bank_id = ? AND version IS ?`
+      ).bind(answersJson, mistakesJson, nextVersion, now, authUser.id, bankId, cloudVersionRaw).run();
+    } else {
+      try {
+        writeRes = await env.DB.prepare(
           `INSERT OR IGNORE INTO user_progress (user_id, bank_id, answers_data, mistakes_data, stats_data, version, updated_at)
            VALUES (?, ?, ?, ?, '{}', ?, ?)`
         ).bind(authUser.id, bankId, answersJson, mistakesJson, 1, now).run();
+      } catch (e) {
+        if (/FOREIGN KEY/i.test(String(e && e.message))) {
+          return errorResponse('账号在云端已被删除', 404, ErrorCode.USER_DELETED);
+        }
+        throw e;
+      }
+    }
 
     if (writeRes && writeRes.meta && writeRes.meta.changes === 0) {
       const latest = await env.DB.prepare(

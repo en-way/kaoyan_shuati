@@ -44,6 +44,48 @@ export function createCloudSyncMethods(getApp) {
       return DB.getActiveKeys(bankId);
     },
 
+    isCrossAccountBlocked() {
+      if (this._crossAccountBlocked) return true;
+      const persistedFlag = this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED);
+      if (persistedFlag === '1') {
+        this._crossAccountBlocked = true;
+        return true;
+      }
+      const ownerId = this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID);
+      if (ownerId && this.currentUser && this.currentUser.id && String(ownerId) !== String(this.currentUser.id)) {
+        return true;
+      }
+      return false;
+    },
+
+    setCrossAccountBlocked(blocked) {
+      this._crossAccountBlocked = Boolean(blocked);
+      if (blocked) {
+        this._lsSet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED, '1');
+      } else {
+        this._lsRemove(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED);
+      }
+    },
+
+    _clearUploadQueue() {
+      if (this._queuedBankIds && typeof this._queuedBankIds.clear === 'function') {
+        this._queuedBankIds.clear();
+      }
+    },
+
+    _nextQueuedBankId() {
+      if (!this.token || this.isCrossAccountBlocked()) {
+        this._clearUploadQueue();
+        return null;
+      }
+      if (this._queuedBankIds && this._queuedBankIds.size > 0) {
+        const nextId = this._queuedBankIds.values().next().value;
+        this._queuedBankIds.delete(nextId);
+        return nextId;
+      }
+      return null;
+    },
+
     /**
      * 清理全部或跨题库同步元数据（防止登录切换账号/重置后遗留旧脏标记或旧题库进度）
      */
@@ -63,6 +105,7 @@ export function createCloudSyncMethods(getApp) {
         'kaoyan_pending_reset_'
       ];
 
+      let removedAnyProgress = false;
       try {
         if (typeof localStorage === 'undefined') return;
         const allKeys = [];
@@ -79,10 +122,14 @@ export function createCloudSyncMethods(getApp) {
           if (k.startsWith('kaoyan_progress_') || k === KY_CONFIG.STORAGE_KEYS.USER_DATA) {
             if (isActiveProgressKey ? clearActiveProgress : clearOtherBanksProgress) {
               localStorage.removeItem(k);
+              removedAnyProgress = true;
             }
           }
         }
       } catch (_) {}
+      if (removedAnyProgress && typeof DB.invalidateUserDataCache === 'function') {
+        DB.invalidateUserDataCache();
+      }
     },
 
     refreshBankSyncState(bankId = DB.currentBankId) {
@@ -104,7 +151,7 @@ export function createCloudSyncMethods(getApp) {
     },
 
     async syncAllDirtyBanks() {
-      if (!this.token || this.isSyncing) return;
+      if (!this.token || this.isSyncing || this.isCrossAccountBlocked()) return;
       const candidateIds = new Set([DB.currentBankId]);
       const banks = (DB.catalog && Array.isArray(DB.catalog.banks)) ? DB.catalog.banks : [];
       for (const b of banks) {
@@ -126,13 +173,34 @@ export function createCloudSyncMethods(getApp) {
       if (!e || typeof localStorage === 'undefined') return;
       const App = getApp();
 
+      // 其他标签页执行了 localStorage.clear()
+      if (e.key === null) {
+        this.token = null;
+        this.currentUser = null;
+        this.isDirty = false;
+        this.lastSyncTime = null;
+        this.isNetworkWeak = false;
+        this._crossAccountBlocked = false;
+        this._clearUploadQueue();
+        if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache();
+        this.renderAuthUI();
+        this.refreshBankSyncState(DB.currentBankId);
+        if (App && typeof App.refreshActiveViewData === 'function') {
+          App.refreshActiveViewData();
+        }
+        return;
+      }
+
       if (e.key === KY_CONFIG.STORAGE_KEYS.TOKEN) {
+        if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache();
         if (!e.newValue) {
           this.token = null;
           this.currentUser = null;
           this.isDirty = false;
           this.lastSyncTime = null;
           this.isNetworkWeak = false;
+          this._crossAccountBlocked = false;
+          this._clearUploadQueue();
           this.renderAuthUI();
           if (App && typeof App.refreshActiveViewData === 'function') {
             App.refreshActiveViewData();
@@ -149,6 +217,7 @@ export function createCloudSyncMethods(getApp) {
           } catch (_) {
             this.currentUser = null;
           }
+          this._crossAccountBlocked = this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED) === '1';
           this.refreshBankSyncState(DB.currentBankId);
           this.renderAuthUI();
           if (App && typeof App.refreshActiveViewData === 'function') {
@@ -168,14 +237,19 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      if (e.key === KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED || e.key === KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID) {
+        this._crossAccountBlocked = this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED) === '1';
+        this.updateSyncUI();
+        return;
+      }
+
       const activeKeys = this.getActiveSyncKeys(DB.currentBankId);
       const isProgressChanged = e.key === activeKeys.PROGRESS
         || (activeKeys.LEGACY_PROGRESS && e.key === activeKeys.LEGACY_PROGRESS);
       const isSyncMetaChanged = e.key === activeKeys.IS_DIRTY
         || e.key === activeKeys.LAST_SYNC_TIME
         || e.key === activeKeys.PENDING_OVERWRITE
-        || e.key === activeKeys.PENDING_CHAPTER_RESET
-        || e.key === KY_CONFIG.STORAGE_KEYS.CURRENT_BANK_ID;
+        || e.key === activeKeys.PENDING_CHAPTER_RESET;
 
       if (isProgressChanged || isSyncMetaChanged) {
         if (isProgressChanged && typeof DB.invalidateUserDataCache === 'function') {
@@ -204,7 +278,7 @@ export function createCloudSyncMethods(getApp) {
           this._onlineListenerBound = true;
           window.addEventListener('online', () => {
             console.log('[Network] Connection restored to online.');
-            if (this.token) {
+            if (this.token && !this.isCrossAccountBlocked()) {
               this.syncAllDirtyBanks().catch(e => {
                 console.warn('[Network] Auto-resume upload deferred:', e);
               });
@@ -217,6 +291,7 @@ export function createCloudSyncMethods(getApp) {
         }
       }
 
+      this._crossAccountBlocked = this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED) === '1';
       this.refreshBankSyncState(DB.currentBankId);
 
       if (this.token) {
@@ -243,6 +318,7 @@ export function createCloudSyncMethods(getApp) {
         KY_CONFIG.STORAGE_KEYS.TOKEN,
         KY_CONFIG.STORAGE_KEYS.USER_INFO,
         KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID,
+        KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED,
         KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK,
         KY_CONFIG.STORAGE_KEYS.CURRENT_BANK_ID,
         KY_CONFIG.STORAGE_KEYS.MIGRATED_V38,
@@ -265,7 +341,10 @@ export function createCloudSyncMethods(getApp) {
       } catch (_) {}
       this._setSavedAdminSecret('');
       this._lastAdminResult = null;
-      this._crossAccountBlocked = false;
+      this.setCrossAccountBlocked(false);
+      this._clearUploadQueue();
+      DB._storageWriteBlocked = false;
+      if (DB._blockedBanks && typeof DB._blockedBanks.clear === 'function') DB._blockedBanks.clear();
       if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache();
 
       this.token = null;
@@ -281,6 +360,7 @@ export function createCloudSyncMethods(getApp) {
         App.state.currentIndex = 0;
         App.state.selectedOptions = [];
         App.state.examDraftAnswers = {};
+        App.state.lastExamSnapshot = null;
         App.state.isEvaluated = false;
         App.state.isFlagged = false;
       }
@@ -300,6 +380,7 @@ export function createCloudSyncMethods(getApp) {
       const App = getApp();
       this.token = null;
       this.currentUser = null;
+      this._clearUploadQueue();
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.TOKEN);
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.USER_INFO);
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK);
@@ -312,6 +393,7 @@ export function createCloudSyncMethods(getApp) {
 
     async handleUserDeleted() {
       const App = getApp();
+      this._clearUploadQueue();
       const shouldPurge = await App.showConfirm({
         title: '账号云端状态异常',
         message: '您的账号在云端已被注销或不存在。\n\n如需完整保留当前做题记录并转为离线访客模式，请点击「保留本地继续离线」；如确认清空本机所有答题缓存，请点击「清空本地缓存」。',
@@ -335,10 +417,11 @@ export function createCloudSyncMethods(getApp) {
     setSession(token, user) {
       this.token = token;
       this.currentUser = user;
-      this._lsSet(KY_CONFIG.STORAGE_KEYS.TOKEN, token);
+      // 先写 USER_INFO 再写 TOKEN，防止其他标签页收到 TOKEN 事件时读到旧 USER_INFO
       if (user) {
         this._lsSet(KY_CONFIG.STORAGE_KEYS.USER_INFO, JSON.stringify(user));
       }
+      this._lsSet(KY_CONFIG.STORAGE_KEYS.TOKEN, token);
       this.renderAuthUI();
     },
 
@@ -362,18 +445,27 @@ export function createCloudSyncMethods(getApp) {
 
         if (this.token && this.token.includes('.')) {
           try {
-            const payloadPart = this.token.split('.')[1];
-            let base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
-            while (base64.length % 4) base64 += '=';
-            const bin = atob(base64);
-            const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-            const jsonStr = typeof TextDecoder === 'function' ? new TextDecoder().decode(bytes) : bin;
-            const payload = JSON.parse(jsonStr);
-            if (payload && payload.exp && (Date.now() / 1000) > payload.exp) {
-              this.handleSessionExpired(true);
-              return;
+            const parts = this.token.split('.');
+            if (parts.length === 3) {
+              const payloadPart = parts[1];
+              let base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+              while (base64.length % 4) base64 += '=';
+              const bin = atob(base64);
+              const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+              const jsonStr = typeof TextDecoder === 'function' ? new TextDecoder().decode(bytes) : bin;
+              const payload = JSON.parse(jsonStr);
+              if (payload && payload.exp && (Date.now() / 1000) > payload.exp) {
+                this.handleSessionExpired(true);
+                return;
+              }
             }
           } catch (_) {}
+        }
+
+        // 老版本升级兼容：若已验证当前用户且未记录 DATA_OWNER_USER_ID 且无跨账号阻塞，自动回填
+        const existingOwner = this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID);
+        if (!existingOwner && this.currentUser && this.currentUser.id && this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED) !== '1') {
+          this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, this.currentUser.id);
         }
 
         const now = Date.now();
@@ -404,6 +496,10 @@ export function createCloudSyncMethods(getApp) {
             this.currentUser = data.user;
             this._lsSet(KY_CONFIG.STORAGE_KEYS.USER_INFO, JSON.stringify(data.user));
             this._lsSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, String(now));
+            const ownerAfterMe = this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID);
+            if (!ownerAfterMe && data.user.id && this._lsGet(KY_CONFIG.STORAGE_KEYS.CROSS_ACCOUNT_BLOCKED) !== '1') {
+              this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+            }
             this.renderAuthUI();
           }
         }
@@ -442,9 +538,15 @@ export function createCloudSyncMethods(getApp) {
       this._lsRemove(keys.PROGRESS);
       if (keys.LEGACY_PROGRESS) this._lsRemove(keys.LEGACY_PROGRESS);
       DB._storageWriteBlocked = false;
+      if (DB._blockedBanks && typeof DB._blockedBanks.delete === 'function') {
+        DB._blockedBanks.delete(DB.currentBankId);
+      }
       DB.saveUserData({ answers: {}, mistakes: {} });
       DB.clearPendingChapterReset();
-      DB.setPendingOverwrite(true);
+      const overwriteSaved = DB.setPendingOverwrite(true);
+      if (!overwriteSaved && App && typeof App.showToast === 'function') {
+        App.showToast('⚠️ 清空标记写入失败（存储空间可能已满），请重试', 'warning', 3500);
+      }
       this._lsRemove(keys.LAST_SYNC_TIME);
       this._lsRemove(keys.LAST_UPLOAD_HASH);
       this._lsSet(keys.IS_DIRTY, '1');
@@ -458,6 +560,7 @@ export function createCloudSyncMethods(getApp) {
         App.state.currentIndex = 0;
         App.state.selectedOptions = [];
         App.state.examDraftAnswers = {};
+        App.state.lastExamSnapshot = null;
         App.state.isEvaluated = false;
         App.state.isFlagged = false;
       }
@@ -468,13 +571,14 @@ export function createCloudSyncMethods(getApp) {
     },
 
     _applyLocalChapterReset(bankId, resetInfo) {
-      if (!resetInfo) return;
+      if (!resetInfo) return true;
       const curData = DB.getUserData(bankId);
-      const resetMap = resetInfo.resetMap && typeof resetInfo.resetMap === 'object'
-        ? resetInfo.resetMap
-        : (Array.isArray(resetInfo.qids)
-            ? Object.fromEntries(resetInfo.qids.map(q => [q, resetInfo.resetAt || Date.now()]))
-            : {});
+      let resetMap = {};
+      if (resetInfo.resetMap && typeof resetInfo.resetMap === 'object') {
+        resetMap = resetInfo.resetMap;
+      } else if (Array.isArray(resetInfo.qids) && Number.isFinite(resetInfo.resetAt) && resetInfo.resetAt > 0) {
+        resetMap = Object.fromEntries(resetInfo.qids.map(q => [q, resetInfo.resetAt]));
+      }
       let changed = false;
       for (const [qid, ts] of Object.entries(resetMap)) {
         if (!Number.isFinite(ts) || ts <= 0) continue;
@@ -494,10 +598,16 @@ export function createCloudSyncMethods(getApp) {
       if (changed) {
         const keys = this.getActiveSyncKeys(bankId);
         const s = JSON.stringify(curData);
-        DB._lsSet(keys.PROGRESS, s);
+        const ok = DB._lsSet(keys.PROGRESS, s);
+        DB._lastSaveOk = ok;
+        if (!ok) {
+          if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache(bankId);
+          return false;
+        }
         if (keys.LEGACY_PROGRESS) DB._lsSet(keys.LEGACY_PROGRESS, s);
         if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache(bankId);
       }
+      return true;
     },
 
     /**
@@ -511,7 +621,7 @@ export function createCloudSyncMethods(getApp) {
       }
 
       const bankId = targetBankId || DB.currentBankId;
-      if (this._crossAccountBlocked) {
+      if (this.isCrossAccountBlocked()) {
         if (!isSilent && App && typeof App.showToast === 'function') {
           App.showToast('⚠️ 检测到尚未完成的跨账号同步，请先从云端拉取新账号进度', 'warning', 4000);
         }
@@ -567,11 +677,13 @@ export function createCloudSyncMethods(getApp) {
         this.retryStatusText = '';
         this.updateSyncUI();
 
-        // 在确认弹窗后现取最新数据，避免确认期间切换或新写入导致过期载荷
+        // 在确认弹窗后现取最新数据，并快照重置序列号与待重置条目，防止在途新增重置被误清
         let compactData = DB.toCompact(bankId);
         let sentHash = this.computeDataFingerprint(compactData);
         const shouldOverwrite = DB.hasPendingOverwrite(bankId);
+        const sentOverwriteSeq = typeof DB.getOverwriteSeq === 'function' ? DB.getOverwriteSeq(bankId) : 0;
         const chapterReset = shouldOverwrite ? null : DB.getPendingChapterReset(bankId);
+        const sentResetMap = (chapterReset && chapterReset.resetMap) ? { ...chapterReset.resetMap } : null;
         let expectedVersion = DB.getCloudVersion(bankId);
 
         const doPost = async (payloadCompact, ver, overwriteFlag, resetInfo = null) => {
@@ -637,8 +749,9 @@ export function createCloudSyncMethods(getApp) {
               if (!DB.wasLastSaveOk()) {
                 throw new Error('本地存储写入失败（存储空间可能已满）');
               }
-              if (chapterReset) {
-                this._applyLocalChapterReset(bankId, chapterReset);
+              const latestResetForMerge = DB.getPendingChapterReset(bankId) || chapterReset;
+              if (latestResetForMerge) {
+                this._applyLocalChapterReset(bankId, latestResetForMerge);
               }
               compactData = DB.toCompact(bankId);
               sentHash = this.computeDataFingerprint(compactData);
@@ -655,21 +768,41 @@ export function createCloudSyncMethods(getApp) {
         const preMergeLocalHash = this.computeDataFingerprint(DB.toCompact(bankId));
         const hasInFlightLocalEdits = preMergeLocalHash !== sentHash;
 
+        // 合并云端结果前现读最新的待重置标记，避免已删除的在途章节在合并时复活
+        const currentPendingReset = DB.getPendingChapterReset(bankId);
         if (data.answers && data.mistakes && !shouldOverwrite) {
           DB.mergeFromCompact(data, bankId);
-          if (chapterReset) {
+          if (currentPendingReset) {
+            this._applyLocalChapterReset(bankId, currentPendingReset);
+          } else if (chapterReset) {
             this._applyLocalChapterReset(bankId, chapterReset);
           }
         }
         if (Number.isFinite(data.version)) {
           DB.setCloudVersion(data.version, bankId);
         }
-        DB.setPendingOverwrite(false, bankId);
-        DB.clearPendingChapterReset(bankId);
+
+        // 仅清理本次实际上传且未被并发更新的重置/覆盖标记
+        const currentOverwriteSeq = typeof DB.getOverwriteSeq === 'function' ? DB.getOverwriteSeq(bankId) : 0;
+        if (shouldOverwrite && currentOverwriteSeq === sentOverwriteSeq) {
+          DB.setPendingOverwrite(false, bankId);
+        }
+        if (sentResetMap && typeof DB.prunePendingChapterReset === 'function') {
+          DB.prunePendingChapterReset(sentResetMap, bankId);
+        } else if (sentResetMap) {
+          DB.clearPendingChapterReset(bankId);
+        }
+
+        const hasRemainingReset = DB.hasPendingOverwrite(bankId) || Boolean(DB.getPendingChapterReset(bankId));
+
+        // 老会话上传成功后回填 DATA_OWNER_USER_ID
+        if (!this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID) && this.currentUser && this.currentUser.id) {
+          this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, this.currentUser.id);
+        }
 
         const syncTime = data.updatedAt || Date.now();
         this._lsSet(keys.LAST_SYNC_TIME, String(syncTime));
-        if (hasInFlightLocalEdits) {
+        if (hasInFlightLocalEdits || hasRemainingReset) {
           const serverSyncedHash = (data.answers && data.mistakes)
             ? this.computeDataFingerprint({ answers: data.answers, mistakes: data.mistakes })
             : sentHash;
@@ -722,10 +855,7 @@ export function createCloudSyncMethods(getApp) {
         this.isSyncing = false;
         this.retryStatusText = '';
         this.updateSyncUI();
-        if (this._queuedBankIds && this._queuedBankIds.size > 0) {
-          nextQueuedBankId = this._queuedBankIds.values().next().value;
-          this._queuedBankIds.delete(nextQueuedBankId);
-        }
+        nextQueuedBankId = this._nextQueuedBankId();
       }
 
       if (nextQueuedBankId) {
@@ -773,13 +903,14 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      let nextQueuedBankId = null;
       try {
         this.isSyncing = true;
         this.retryStatusText = '';
         this.updateSyncUI();
 
         const bankLastSync = parseInt(this._lsGet(keys.LAST_SYNC_TIME) || '0', 10) || (bankId === DB.currentBankId ? this.lastSyncTime : 0);
-        const clientTime = (isSilent && !forceFull && !isBankDirty && bankLastSync) ? bankLastSync : 0;
+        const clientTime = (isSilent && !forceFull && !isBankDirty && bankLastSync && !this.isCrossAccountBlocked()) ? bankLastSync : 0;
 
         const qs = new URLSearchParams({
           bankId,
@@ -822,6 +953,12 @@ export function createCloudSyncMethods(getApp) {
         }
 
         if (data.notModified) {
+          if (!this.isCrossAccountBlocked()) {
+            this.setCrossAccountBlocked(false);
+            if (!this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID) && this.currentUser && this.currentUser.id) {
+              this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, this.currentUser.id);
+            }
+          }
           if (bankId === DB.currentBankId) {
             this.isNetworkWeak = false;
             this.updateSyncUI();
@@ -846,7 +983,7 @@ export function createCloudSyncMethods(getApp) {
           return;
         }
 
-        this._crossAccountBlocked = false;
+        this.setCrossAccountBlocked(false);
         if (this.currentUser && this.currentUser.id) {
           this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, this.currentUser.id);
         }
@@ -897,6 +1034,11 @@ export function createCloudSyncMethods(getApp) {
         this.isSyncing = false;
         this.retryStatusText = '';
         this.updateSyncUI();
+        nextQueuedBankId = this._nextQueuedBankId();
+      }
+
+      if (nextQueuedBankId) {
+        await this.uploadToCloud(true, nextQueuedBankId);
       }
     }
   };

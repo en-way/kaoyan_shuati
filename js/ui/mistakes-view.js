@@ -280,7 +280,8 @@ export const mistakesViewMethods = {
       const container = typeof document !== 'undefined' ? document.getElementById('mistakesListContainer') : null;
       const latestData = DB.getMistakes(this.state.filterPart, this.state.filterChapter);
       const canFlipRemove = Boolean(
-        !filtersReset
+        this.state.currentView === 'mistakes'
+        && !filtersReset
         && removedCard
         && container
         && removedCard.parentNode === container
@@ -319,13 +320,20 @@ export const mistakesViewMethods = {
     }
     if (card.classList && card.classList.contains('is-removing')) return;
     if (card.classList) card.classList.add('is-removing');
-    if (this._masterTimer) clearTimeout(this._masterTimer);
-    this._masterTimer = setTimeout(() => {
-      this._masterTimer = null;
-      if (this.state.currentView === 'mistakes' || !card.parentNode) {
-        commitMaster(card);
+    if (!(this._masterTimers instanceof Map)) {
+      this._masterTimers = new Map();
+    }
+    const timerKey = String(qid || '');
+    if (this._masterTimers.has(timerKey)) {
+      clearTimeout(this._masterTimers.get(timerKey));
+    }
+    const timerId = setTimeout(() => {
+      if (this._masterTimers instanceof Map) {
+        this._masterTimers.delete(timerKey);
       }
+      commitMaster(card);
     }, 200);
+    this._masterTimers.set(timerKey, timerId);
   },
 
   startMistakesTraining() {

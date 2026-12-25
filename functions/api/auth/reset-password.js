@@ -6,7 +6,7 @@ import {
   signJwt,
   timingSafeEqualStr
 } from '../../utils/auth.js';
-import { jsonResponse, handleError, requireDb, readJsonBody, HttpError } from '../../utils/http.js';
+import { jsonResponse, handleError, requireDb, readJsonBody, HttpError, ErrorCode } from '../../utils/http.js';
 import { normalizeUsername, assertPassword } from '../../utils/validate.js';
 import {
   MAX_AUTH_BODY_BYTES,
@@ -34,12 +34,13 @@ export async function onRequestPost({ request, env }) {
 
     const username = normalizeUsername(body.username);
     const code = typeof body.code === 'string' ? body.code.trim() : '';
-    if (!username) throw new HttpError(400, '请输入账号');
-    if (!/^\d{6}$/.test(code)) throw new HttpError(400, '请输入 6 位数字密码重置码');
+    if (!username) throw new HttpError(400, '请输入账号', ErrorCode.BAD_REQUEST);
+    if (!/^\d{6}$/.test(code)) throw new HttpError(400, '请输入 6 位数字密码重置码', ErrorCode.BAD_REQUEST);
     assertPassword(body.newPassword);
 
     const ip = getClientIp(request);
-    const resetBucket = ip ? `reset_ip:${ip}` : '';
+    const resetBucket = `reset_ip:${ip}`;
+    const accountBucket = `login_account:${username}`;
     const now = Date.now();
     await assertNotRateLimited(db, resetBucket, now);
 
@@ -51,7 +52,7 @@ export async function onRequestPost({ request, env }) {
     if (!record || now >= record.expires_at) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
       console.log(`[auth/reset-password] rejected reason=${record ? 'expired' : 'missing'}`);
-      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
+      throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
     }
 
     // 2. 原子抢占「尝试名额」
@@ -62,7 +63,7 @@ export async function onRequestPost({ request, env }) {
     if (!claim.meta || claim.meta.changes !== 1) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
       console.log('[auth/reset-password] rejected reason=locked_or_expired');
-      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
+      throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
     }
 
     // 3. 恒定时间比对 HMAC 后的重置码
@@ -70,33 +71,48 @@ export async function onRequestPost({ request, env }) {
     if (!(await timingSafeEqualStr(givenHash, record.code))) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
       console.log('[auth/reset-password] rejected reason=mismatch');
-      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
+      throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
     }
 
     const user = await db.prepare('SELECT id, username, nickname, token_version FROM users WHERE username = ?')
       .bind(username).first();
-    if (!user) throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
+    if (!user) throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
 
-    // 4. 先完成新密码哈希，再原子消费重置码与更新密码（避免哈希异常白白烧毁重置码）
+    // 4. 先完成新密码哈希，再在单个原子批次内同时校验/消费重置码与更新密码（避免烧毁重置码却未改密）
     const newSalt = generateSalt();
     const newHash = await hashPassword(body.newPassword, newSalt, PBKDF2_ITERATIONS);
-    const nextTv = (Number.isFinite(user.token_version) ? user.token_version : 1) + 1;
+    const commitNow = Date.now();
 
-    const consume = await db.prepare(
-      'UPDATE password_resets SET used = 1 WHERE id = ? AND used = 0 AND expires_at > ?'
-    ).bind(record.id, now).run();
-    if (!consume.meta || consume.meta.changes !== 1) {
-      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
-    }
-
-    await db.batch([
-      db.prepare('UPDATE users SET password_hash = ?, salt = ?, token_version = ?, hash_iters = ?, updated_at = ? WHERE id = ?')
-        .bind(newHash, newSalt, nextTv, PBKDF2_ITERATIONS, now, user.id),
-      db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').bind(now),
-      db.prepare('DELETE FROM password_resets WHERE used = 1')
+    const batchRes = await db.batch([
+      db.prepare(
+        `UPDATE users
+         SET password_hash = ?, salt = ?, token_version = COALESCE(token_version, 1) + 1, hash_iters = ?, updated_at = ?
+         WHERE id = ? AND EXISTS (SELECT 1 FROM password_resets WHERE id = ? AND used = 0 AND expires_at > ?)`
+      ).bind(newHash, newSalt, PBKDF2_ITERATIONS, commitNow, user.id, record.id, commitNow),
+      db.prepare('UPDATE password_resets SET used = 1 WHERE id = ? AND used = 0 AND expires_at > ?')
+        .bind(record.id, commitNow)
     ]);
 
-    await clearRateLimit(db, resetBucket);
+    const userUpdated = batchRes && batchRes[0] && batchRes[0].meta && batchRes[0].meta.changes === 1;
+    const codeConsumed = batchRes && batchRes[1] && batchRes[1].meta && batchRes[1].meta.changes === 1;
+    if (!userUpdated || !codeConsumed) {
+      throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
+    }
+
+    // 清理过期/已用重置码与限流计数（登录成功后也重置全局账号锁）
+    await Promise.all([
+      db.batch([
+        db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').bind(commitNow),
+        db.prepare('DELETE FROM password_resets WHERE used = 1')
+      ]),
+      clearRateLimit(db, resetBucket),
+      clearRateLimit(db, accountBucket)
+    ]);
+
+    const refreshed = await db.prepare('SELECT token_version FROM users WHERE id = ?').bind(user.id).first();
+    const nextTv = refreshed && Number.isFinite(refreshed.token_version)
+      ? refreshed.token_version
+      : ((Number.isFinite(user.token_version) ? user.token_version : 1) + 1);
 
     const token = await signJwt({ id: user.id, username: user.username, nickname: user.nickname, tv: nextTv }, env);
 

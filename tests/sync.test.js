@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { onRequestGet, onRequestPost } from '../functions/api/progress/sync.js';
+import { onRequestGet, onRequestPost, onRequestOptions } from '../functions/api/progress/sync.js';
 import { signJwt } from '../functions/utils/auth.js';
 import { ensureMultiBankSchema, resetMigrationCacheForTest } from '../functions/utils/db-migrate.js';
 
@@ -333,7 +333,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
         return {
           sql: s,
           async first() {
-            if (s.includes('user_id NOT IN')) return { cnt: 0 };
+            if (s.includes('NOT EXISTS')) return { cnt: 0 };
             if (s.includes('COUNT(*)')) return { cnt: 2 };
             return null;
           },
@@ -359,13 +359,16 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
 
     await ensureMultiBankSchema(legacyD1);
     assert.equal(hasBankIdColumn, true);
-    assert.equal(executedBatchSqls.length, 4);
-    assert.ok(executedBatchSqls[0].includes('CREATE TABLE IF NOT EXISTS user_progress_new'));
-    assert.ok(executedBatchSqls[1].includes("'2027_1000' AS bank_id"));
+    assert.equal(executedBatchSqls.length, 5);
+    assert.ok(executedBatchSqls[0].includes('DROP TABLE IF EXISTS user_progress_new'));
+    assert.ok(executedBatchSqls[1].includes('CREATE TABLE user_progress_new'));
+    assert.ok(executedBatchSqls[2].includes("'2027_1000' AS bank_id"));
+    assert.ok(executedBatchSqls[3].includes('DROP TABLE user_progress'));
+    assert.ok(executedBatchSqls[4].includes('RENAME TO user_progress'));
 
     // 同一 Isolate 后续调用直接命中内存缓存，不再触发 batch
     await ensureMultiBankSchema(legacyD1);
-    assert.equal(executedBatchSqls.length, 4);
+    assert.equal(executedBatchSqls.length, 5);
   });
 
   it('冷启动并发调用 ensureMultiBankSchema 时单飞锁应确保只执行一次迁移批次，且失败后允许重试', async () => {
@@ -381,7 +384,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
         return {
           sql: s,
           async first() {
-            if (s.includes('user_id NOT IN')) return { cnt: 0 };
+            if (s.includes('NOT EXISTS')) return { cnt: 0 };
             if (s.includes('COUNT(*)')) return { cnt: 1 };
             return null;
           },
@@ -425,7 +428,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
     assert.equal(batchCallCount, 1);
     assert.equal(hasBankIdColumn, false);
 
-    // 2. 因为第一波失败未置 _schemaVerified = true，第二波 5 个并发请求应自动重试并同样按顺序完成校验与重命名
+    // 2. 因为第一波失败未置 _schemaVerified = true，第二波 5 个并发请求应自动重试并原子完成迁移
     await Promise.all([
       ensureMultiBankSchema(concurrentD1),
       ensureMultiBankSchema(concurrentD1),
@@ -434,7 +437,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       ensureMultiBankSchema(concurrentD1)
     ]);
     assert.equal(pragmaCallCount, 2);
-    assert.equal(batchCallCount, 3);
+    assert.equal(batchCallCount, 2);
     assert.equal(hasBankIdColumn, true);
 
     // 3. 迁移成功后，后续并发调用 0 开销直接返回
@@ -443,7 +446,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       ensureMultiBankSchema(concurrentD1)
     ]);
     assert.equal(pragmaCallCount, 2);
-    assert.equal(batchCallCount, 3);
+    assert.equal(batchCallCount, 2);
   });
 
   it('改密后已吊销的旧 JWT 请求 GET / POST /api/progress/sync 均应返回 401 TOKEN_REVOKED', async () => {
@@ -626,5 +629,44 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       env
     });
     assert.equal(revokedRes.status, 401);
+  });
+
+  it('回归: resetMap 逐题独立时间戳、bankId=null 回退查询参数、OPTIONS 返回 nosniff', async () => {
+    const optRes = await onRequestOptions();
+    assert.equal(optRes.status, 204);
+    assert.equal(optRes.headers.get('X-Content-Type-Options'), 'nosniff');
+
+    const mockDb = createMockD1();
+    const uid = 'u-resetmap';
+    mockDb.users.set(uid, { id: uid, username: 'rm_user', nickname: 'RM', updated_at: 1000, token_version: 1 });
+    mockDb.progress.set(`${uid}::2027_1000`, {
+      user_id: uid,
+      bank_id: '2027_1000',
+      answers_data: JSON.stringify({ Q_0001: ['A', 1, 5000, 0], Q_0002: ['B', 1, 9000, 0] }),
+      mistakes_data: '{}',
+      version: 1,
+      updated_at: 9000
+    });
+    const testEnv = { DB: mockDb, JWT_SECRET: 'test_super_secret_jwt_key_at_least_32_bytes_long!!' };
+    const token = await signJwt({ id: uid, username: 'rm_user', nickname: 'RM', tv: 1 }, testEnv);
+
+    const res = await onRequestPost({
+      request: new Request('https://kaoyan.test/api/progress/sync?bankId=2027_1000', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          bankId: null,
+          answers: {},
+          mistakes: {},
+          resetMap: { Q_0001: 6000, Q_0002: 7000 }
+        })
+      }),
+      env: testEnv
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.bankId, '2027_1000');
+    assert.equal(body.answers.Q_0001, undefined);
+    assert.deepEqual(body.answers.Q_0002, ['B', 1, 9000, 0]);
   });
 });

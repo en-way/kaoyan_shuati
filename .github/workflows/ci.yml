@@ -18,10 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Syntax check all ES Modules, Serverless Functions & Build Scripts
         run: |
@@ -42,7 +42,7 @@ jobs:
             for (const f of files) {
               execFileSync(process.execPath, ["--check", f], { stdio: "inherit" });
             }
-            console.log(`[Syntax Check] All ${files.length} JS/MJS files passed node --check.`);
+            console.log(`[Syntax Check] All ${files.length} JS/MJS files (incl. sw.js) passed node --check.`);
           '
 
       - name: Run zero-dependency node:test suites
@@ -77,16 +77,18 @@ jobs:
             console.log(`[Build & Parity OK] dist/ clean, questions.json == 2027_1000.json (${h1.slice(0, 12)})`);
           '
 
-      - name: Validate ASSET_VERSION Parity, CSS Balance & _headers Structure
+      - name: Validate ASSET_VERSION, CSP SHA-256, Manifest, CSS Balance & _headers
         run: |
           node -e '
             const fs = require("fs");
             const path = require("path");
+            const crypto = require("crypto");
 
             // 1. ASSET_VERSION 3-way parity
             const cfg = fs.readFileSync("js/config.js", "utf8");
             const sw = fs.readFileSync("sw.js", "utf8");
             const html = fs.readFileSync("index.html", "utf8");
+            const headersRaw = fs.readFileSync("_headers", "utf8");
             const cfgMaj = cfg.match(/export\s+const\s+APP_VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/)?.[1];
             const cfgTpl = cfg.match(/export\s+const\s+ASSET_VERSION\s*=\s*`([^`]+)`/)?.[1];
             const cfgVer = cfgTpl && cfgMaj ? cfgTpl.replace("${APP_VERSION}", cfgMaj) : null;
@@ -102,10 +104,48 @@ jobs:
             }
             console.log(`[ASSET_VERSION OK] ${cfgVer} synced across config.js, sw.js, index.html (${htmlVers.length} refs)`);
 
-            // 2. CSS brace & paren balance (ignoring comments and strings)
-            const stripCss = (s) => s
-              .replace(/\/\*[\s\S]*?\*\//g, "")
-              .replace(/(["\x27])(?:\\.|(?!\1)[\s\S])*\1/g, "\"\"");
+            // 2. CSP inline script SHA-256 exact parity
+            const inlineScripts = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/g)]
+              .filter(m => !/\ssrc=/i.test(m[0]))
+              .map(m => m[1]);
+            for (const body of inlineScripts) {
+              const digest = "sha256-" + crypto.createHash("sha256").update(body, "utf8").digest("base64");
+              if (!headersRaw.includes(`\x27${digest}\x27`)) {
+                throw new Error(`_headers CSP missing inline script hash: ${digest}`);
+              }
+            }
+            console.log(`[CSP OK] ${inlineScripts.length} inline script SHA-256 hashes match _headers.`);
+
+            // 3. manifest.json syntax & icon existence in dist/
+            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            if (!manifest.name || !Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+              throw new Error("Invalid manifest.json structure");
+            }
+            for (const ic of manifest.icons) {
+              if (!ic.src || !fs.existsSync(path.join("dist", ic.src))) {
+                throw new Error(`manifest.json icon missing in dist/: ${ic.src}`);
+              }
+            }
+            console.log(`[Manifest OK] ${manifest.icons.length} icons verified in dist/.`);
+
+            // 4. CSS brace & paren balance (mask strings first so "/*" inside quotes never confuses comment stripping)
+            const stripCss = (s) => {
+              let out = "", i = 0;
+              while (i < s.length) {
+                if (s[i] === "\"" || s[i] === "\x27") {
+                  const q = s[i++]; out += "\"\"";
+                  while (i < s.length && s[i] !== q) { if (s[i] === "\\") i++; i++; }
+                  i++;
+                } else if (s[i] === "/" && s[i + 1] === "*") {
+                  i += 2;
+                  while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+                  i += 2;
+                } else {
+                  out += s[i++];
+                }
+              }
+              return out;
+            };
             const cssFiles = fs.readdirSync("css").filter(f => f.endsWith(".css"));
             for (const f of cssFiles) {
               const body = stripCss(fs.readFileSync(path.join("css", f), "utf8"));
@@ -122,8 +162,8 @@ jobs:
             }
             console.log(`[CSS Balance OK] ${cssFiles.length} stylesheets balanced.`);
 
-            // 3. _headers path uniqueness & indented header structure
-            const lines = fs.readFileSync("_headers", "utf8").split(/\r?\n/);
+            // 5. _headers path uniqueness & indented header structure
+            const lines = headersRaw.split(/\r?\n/);
             const seenPaths = new Set();
             let curPath = null;
             for (let i = 0; i < lines.length; i++) {
@@ -149,12 +189,20 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
+            const crypto = require("crypto");
             const catalog = JSON.parse(fs.readFileSync("data/catalog.json", "utf8"));
             if (!catalog.defaultBankId || !Array.isArray(catalog.banks) || catalog.banks.length === 0) {
               throw new Error("Invalid data/catalog.json structure");
             }
-            const validateBank = (filePath, expectedCatalogCount) => {
-              const bank = JSON.parse(fs.readFileSync(filePath, "utf8"));
+            const validateBank = (filePath, expectedCatalogCount, expectedShaPrefix) => {
+              const rawBuf = fs.readFileSync(filePath);
+              if (expectedShaPrefix) {
+                const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
+                if (!actualHex.startsWith(expectedShaPrefix)) {
+                  throw new Error(`${filePath}: sha256 (${actualHex.slice(0, 12)}) != catalog sha256 (${expectedShaPrefix}); bump version & sha256 in data/catalog.json`);
+                }
+              }
+              const bank = JSON.parse(rawBuf.toString("utf8"));
               if (!Array.isArray(bank.questions) || bank.questions.length !== bank.total) {
                 throw new Error(`${filePath}: questions count (${bank.questions?.length}) != total (${bank.total})`);
               }
@@ -172,14 +220,14 @@ jobs:
                 if (!/^[A-D]{1,4}$/.test(q.answer)) {
                   throw new Error(`${filePath}: invalid answer "${q.answer}" at ${q.id}`);
                 }
-                const isSingle = q.type === "单项选择题";
-                const isMulti = q.type === "多项选择题";
-                if (isSingle) {
+                if (q.type === "单项选择题") {
                   singles++;
                   if (q.answer.length !== 1) throw new Error(`${filePath}: single-choice ${q.id} has multi answer "${q.answer}"`);
-                } else if (isMulti) {
+                } else if (q.type === "多项选择题") {
                   multis++;
                   if (q.answer.length < 2) throw new Error(`${filePath}: multi-choice ${q.id} has single answer "${q.answer}"`);
+                } else {
+                  throw new Error(`${filePath}: unknown question type "${q.type}" at ${q.id}`);
                 }
                 const optKeys = q.options.map(o => o && o.key);
                 if (new Set(optKeys).size !== 4 || optKeys.some(k => !["A", "B", "C", "D"].includes(k))) {
@@ -196,7 +244,7 @@ jobs:
                 const treeTotal = Object.values(bank.subjects_tree)
                   .flatMap(chapters => Object.values(chapters || {}))
                   .reduce((sum, v) => sum + (typeof v === "number" ? v : (v && typeof v.total === "number" ? v.total : 0)), 0);
-                if (treeTotal > 0 && treeTotal !== bank.total) {
+                if (treeTotal !== bank.total) {
                   throw new Error(`${filePath}: subjects_tree total (${treeTotal}) != bank.total (${bank.total})`);
                 }
               }
@@ -207,9 +255,11 @@ jobs:
             for (const b of catalog.banks) {
               if (!b.id || bankIds.has(b.id)) throw new Error(`Duplicate or missing catalog bank id: ${b.id}`);
               bankIds.add(b.id);
-              if (fs.existsSync(b.file)) {
-                validateBank(b.file, b.questionCount);
+              if (!b.file || !fs.existsSync(b.file)) {
+                throw new Error(`Catalog bank file missing: ${b.file}`);
               }
+              if (!b.version) throw new Error(`Catalog bank missing version: ${b.id}`);
+              validateBank(b.file, b.questionCount, b.sha256);
             }
             if (!bankIds.has(catalog.defaultBankId)) {
               throw new Error(`catalog.defaultBankId "${catalog.defaultBankId}" not found in banks`);

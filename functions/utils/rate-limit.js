@@ -4,24 +4,63 @@
  */
 import { HttpError, ErrorCode } from './http.js';
 
+function normalizeIpv6Prefix(raw) {
+  let addr = raw.toLowerCase();
+  // Strip optional zone ID (e.g. %eth0)
+  const pctIdx = addr.indexOf('%');
+  if (pctIdx !== -1) addr = addr.slice(0, pctIdx);
+
+  // Handle IPv4-mapped IPv6 addresses like ::ffff:203.0.113.10
+  const mappedMatch = addr.match(/^(.*:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (mappedMatch) {
+    const prefix = mappedMatch[1];
+    const v4 = mappedMatch[2];
+    if (/^(::ffff:|0:0:0:0:0:ffff:|0{1,4}(:0{1,4}){4}:ffff:)$/.test(prefix)) {
+      return v4;
+    }
+    const octets = v4.split('.').map(n => parseInt(n, 10));
+    if (octets.length === 4 && octets.every(n => n >= 0 && n <= 255)) {
+      const h1 = ((octets[0] << 8) | octets[1]).toString(16);
+      const h2 = ((octets[2] << 8) | octets[3]).toString(16);
+      addr = `${prefix}${h1}:${h2}`;
+    }
+  }
+
+  let groups = [];
+  if (addr.includes('::')) {
+    const parts = addr.split('::');
+    if (parts.length !== 2) return raw.toLowerCase();
+    const left = parts[0] ? parts[0].split(':') : [];
+    const right = parts[1] ? parts[1].split(':') : [];
+    const missing = 8 - left.length - right.length;
+    if (missing < 0) return raw.toLowerCase();
+    groups = [...left, ...Array(missing).fill('0'), ...right];
+  } else {
+    groups = addr.split(':');
+    if (groups.length !== 8) return raw.toLowerCase();
+  }
+
+  if (!groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) {
+    return raw.toLowerCase();
+  }
+  const canonical = groups.map(g => g.replace(/^0+/, '') || '0');
+  return `${canonical.slice(0, 4).join(':')}::/64`;
+}
+
 function normalizeIp(raw) {
   const ip = String(raw || '').trim().slice(0, 64);
   if (!ip) return '';
-  // IPv6 按 /64 前缀归一化，降低单用户轮换地址绕过风险
   if (ip.includes(':')) {
-    const groups = ip.split(':').filter(Boolean);
-    if (groups.length >= 4) {
-      return `${groups.slice(0, 4).join(':').toLowerCase()}::/64`;
-    }
+    return normalizeIpv6Prefix(ip);
   }
   return ip;
 }
 
 export function getClientIp(request) {
-  if (!request || !request.headers) return '';
+  if (!request || !request.headers) return 'unknown';
   const cfIp = normalizeIp(request.headers.get('cf-connecting-ip'));
   if (cfIp) return cfIp;
-  return '';
+  return 'unknown';
 }
 
 /**

@@ -21,7 +21,7 @@ export const RESET_CODE_MAX_ATTEMPTS = 5;
 // ---- 防爆破限流策略 ----
 export const RATE_LIMIT_POLICIES = Object.freeze({
   LOGIN_USER: { maxFails: 10, windowMs: 10 * 60 * 1000, lockMs: 10 * 60 * 1000 },
-  LOGIN_ACCOUNT: { maxFails: 30, windowMs: 15 * 60 * 1000, lockMs: 10 * 60 * 1000 },
+  LOGIN_ACCOUNT: { maxFails: 100, windowMs: 15 * 60 * 1000, lockMs: 10 * 60 * 1000 },
   LOGIN_IP: { maxFails: 25, windowMs: 10 * 60 * 1000, lockMs: 10 * 60 * 1000 },
   REGISTER_IP: { maxFails: 10, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 },
   REGISTER_PROBE_IP: { maxFails: 25, windowMs: 10 * 60 * 1000, lockMs: 15 * 60 * 1000 },

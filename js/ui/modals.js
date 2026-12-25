@@ -158,7 +158,7 @@ export const modalMethods = {
         el.querySelectorAll('.auth-tabs').forEach(seg => syncSlidingPill(seg, '.auth-tab-btn.active', true));
       }
       const focusables = this._getFocusableElements(el);
-      const target = el.querySelector('input:not([disabled]):not([type="hidden"])') || focusables[0] || el;
+      const target = focusables.find(n => n && n.tagName === 'INPUT') || focusables[0] || el;
       if (target && typeof target.focus === 'function') {
         if (!target.hasAttribute('tabindex') && target === el) {
           el.setAttribute('tabindex', '-1');
@@ -347,10 +347,10 @@ export const modalMethods = {
         document.body.classList.toggle('theme-dark', effective === 'dark');
       }
 
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme) {
-        metaTheme.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
-      }
+      const metaThemes = document.querySelectorAll('meta[name="theme-color"]');
+      metaThemes.forEach(meta => {
+        meta.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
+      });
       const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (metaAppleStatus) {
         metaAppleStatus.setAttribute('content', effective === 'dark' ? 'black-translucent' : 'default');
@@ -431,6 +431,9 @@ export const modalMethods = {
       rootEl.classList.add('theme-switching');
       try {
         const vt = document.startViewTransition(applyThemeDom);
+        if (vt && vt.ready && typeof vt.ready.catch === 'function') {
+          vt.ready.catch(() => {});
+        }
         if (vt && vt.finished && typeof vt.finished.finally === 'function') {
           vt.finished.catch(() => {}).finally(() => {
             rootEl.classList.remove('theme-switching');
@@ -650,10 +653,15 @@ export const modalMethods = {
       ? Object.keys(previewParsed.answers).length
       : -1;
 
-    if (backupAnswerCount === 0) {
+    const targetData = DB.getUserData(backupBankId);
+    const targetHasLocal = Object.keys(targetData.answers || {}).length > 0 || Object.keys(targetData.mistakes || {}).length > 0;
+    const isCrossBank = backupBankId !== DB.currentBankId;
+
+    if (backupAnswerCount === 0 && targetHasLocal) {
+      const targetDesc = isCrossBank ? `题库「${backupBankId}」` : '本地当前题库';
       const okEmpty = await this.showConfirm({
-        title: '检测到空备份文件',
-        message: '该备份文件中没有任何答题记录。继续导入将清空本地当前进度，是否确定继续？',
+        title: isCrossBank ? '跨题库空备份提醒' : '检测到空备份文件',
+        message: `该备份文件中没有任何答题记录，继续导入将清空${targetDesc}进度，是否确定继续？`,
         confirmText: '仍要导入',
         cancelText: '取消',
         danger: true
@@ -662,7 +670,7 @@ export const modalMethods = {
         clearInput();
         return;
       }
-    } else if (backupBankId !== DB.currentBankId) {
+    } else if (isCrossBank) {
       const okSwitch = await this.showConfirm({
         title: '题库不一致提醒',
         message: `该备份属于题库「${backupBankId}」，与当前题库「${DB.currentBankId}」不同。确认将其导入到「${backupBankId}」存档中吗？`,
@@ -674,21 +682,17 @@ export const modalMethods = {
         clearInput();
         return;
       }
-    } else {
-      const curData = DB.getUserData(DB.currentBankId);
-      const hasLocal = Object.keys(curData.answers || {}).length > 0 || Object.keys(curData.mistakes || {}).length > 0;
-      if (hasLocal) {
-        const ok = await this.showConfirm({
-          title: '确认导入本地备份',
-          message: '导入备份将用文件中的做题与错题记录替换本机当前题库存档（如已登录账号，上传云端时将按最新时间戳智能合并）。确定继续导入吗？',
-          confirmText: '确认导入',
-          cancelText: '取消',
-          danger: false
-        });
-        if (!ok) {
-          clearInput();
-          return;
-        }
+    } else if (targetHasLocal) {
+      const ok = await this.showConfirm({
+        title: '确认导入本地备份',
+        message: '导入备份将用文件中的做题与错题记录替换本机当前题库存档（如已登录账号，上传云端时将按最新时间戳智能合并）。确定继续导入吗？',
+        confirmText: '确认导入',
+        cancelText: '取消',
+        danger: false
+      });
+      if (!ok) {
+        clearInput();
+        return;
       }
     }
 

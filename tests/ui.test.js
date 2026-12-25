@@ -288,8 +288,19 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
     assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1023px\)[\s\S]*?\.header-center/);
+    assert.match(respCss, /@media\s*\(min-width:\s*1024px\)\s*and\s*\(max-width:\s*1280px\)/, '不应存在 1024px 断点空档');
+    assert.match(respCss, /\.subject-tabs\s*\{[^}]*grid-auto-flow:\s*row/, '移动端 .subject-tabs 必须重置为 grid-auto-flow: row');
     assert.match(respCss, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(84px,\s*1fr\)\)/);
     assert.equal(/\.subject-tab:nth-child\([45]\)/.test(respCss), false, '禁止回退到受隐藏滑块干扰的 :nth-child(4/5)');
+    assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)[\s\S]*?padding-top:\s*env\(safe-area-inset-top/);
+    assert.match(html, /<meta\s+name="theme-color"\s+media="\(prefers-color-scheme:\s*light\)"/);
+    assert.match(html, /<meta\s+property="og:image"\s+content="https:\/\/kaoyan-shuati\.enway\.dpdns\.org\/icons\/icon-512\.png"/);
+    const pvCheck = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
+    assert.match(pvCheck, /this\.state\.isEvaluated\s*\|\|\s*mode === 'exam_review'/, 'exam_review 未作答也应高亮标准答案');
+    const erCheck = fs.readFileSync(path.resolve('js/ui/explanation-renderer.js'), 'utf8');
+    assert.match(erCheck, /未作答 · 标准答案/, 'exam_review 未作答也应展示桌面横幅提示');
+    const mvCheck = fs.readFileSync(path.resolve('js/ui/mistakes-view.js'), 'utf8');
+    assert.match(mvCheck, /_masterTimers\s+instanceof\s+Map/, 'markMistakeMastered 应按 qid 维护独立定时器避免连点取消');
     assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);
     assert.match(respCss, /\.m-badge-count\s*\{[^}]*var\(--btn-solid-coral-bg\)/);

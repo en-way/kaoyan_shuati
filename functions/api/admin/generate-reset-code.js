@@ -20,7 +20,7 @@ import {
 export async function onRequestPost({ request, env }) {
   let db = null;
   const ip = getClientIp(request);
-  const adminBucket = ip ? `admin_ip:${ip}` : '';
+  const adminBucket = `admin_ip:${ip}`;
   const now = Date.now();
 
   try {

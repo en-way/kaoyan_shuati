@@ -5,16 +5,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
-
-const EXCLUDED_FILES = new Set([
-  path.join('css', 'style.css'),
-  path.join('js', 'app.js')
-]);
 
 function copyFile(srcRel, destRel = srcRel) {
   const src = path.join(ROOT, srcRel);
@@ -30,7 +26,7 @@ function copyDir(relDir) {
     const relPath = path.join(relDir, entry.name);
     if (entry.isDirectory()) {
       copyDir(relPath);
-    } else if (entry.isFile() && !EXCLUDED_FILES.has(relPath)) {
+    } else if (entry.isFile()) {
       copyFile(relPath);
     }
   }
@@ -73,6 +69,36 @@ function build() {
   for (const rel of required) {
     if (!fs.existsSync(path.join(DIST, rel))) {
       throw new Error(`[build] Missing required output: dist/${rel}`);
+    }
+  }
+
+  // Verify every CORE_SHELL_ASSETS entry in sw.js exists in dist/
+  const swText = fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8');
+  const precacheMatch = swText.match(/const\s+CORE_SHELL_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  if (!precacheMatch) {
+    throw new Error('[build] Missing CORE_SHELL_ASSETS in sw.js');
+  }
+  const precacheEntries = [...precacheMatch[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map((m) => m[1]);
+  for (const raw of precacheEntries) {
+    const clean = raw.replace(/\?.*$/, '').replace(/^\.?\/+/, '');
+    if (!clean) continue;
+    if (!fs.existsSync(path.join(DIST, clean))) {
+      throw new Error(`[build] SW precache asset missing from dist/: ${raw}`);
+    }
+  }
+
+  // Verify catalog.json bank files exist and match declared sha256 prefix (guards Cache-First staleness)
+  const catalog = JSON.parse(fs.readFileSync(path.join(DIST, 'data/catalog.json'), 'utf8'));
+  for (const bank of (catalog.banks || [])) {
+    const bankDistPath = path.join(DIST, bank.file || '');
+    if (!bank.file || !fs.existsSync(bankDistPath)) {
+      throw new Error(`[build] Catalog bank file missing from dist/: ${bank.file}`);
+    }
+    if (bank.sha256) {
+      const actual = crypto.createHash('sha256').update(fs.readFileSync(bankDistPath)).digest('hex');
+      if (!actual.startsWith(bank.sha256)) {
+        throw new Error(`[build] Bank ${bank.id} hash changed (${actual.slice(0, 12)} != ${bank.sha256}); bump version & sha256 in data/catalog.json`);
+      }
     }
   }
 

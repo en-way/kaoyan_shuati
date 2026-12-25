@@ -32,23 +32,21 @@ export async function ensureMultiBankSchema(db) {
       const infoRes = typeof infoStmt.all === 'function' ? await infoStmt.all() : null;
       const cols = (infoRes && Array.isArray(infoRes.results)) ? infoRes.results : [];
 
-      // 检测到旧版 v37 单主键表（存在 user_id 列但无 bank_id 列） -> 执行原子无损升级
+      // 检测到旧版 v37 单主键表（存在 user_id 列但无 bank_id 列） -> 执行单个原子批次无损升级
       if (cols.length > 0 && !cols.some(c => c && c.name === 'bank_id')) {
         if (typeof db.batch !== 'function') {
-          console.warn('[D1 Auto-Migrate] db.batch unavailable; deferring user_progress migration');
-          return;
+          throw new Error('D1 db.batch unavailable; cannot migrate user_progress schema safely');
         }
-        const beforeRow = await db.prepare('SELECT COUNT(*) AS cnt FROM user_progress').first();
         const orphanRow = await db.prepare(
-          'SELECT COUNT(*) AS cnt FROM user_progress WHERE user_id NOT IN (SELECT id FROM users)'
+          'SELECT COUNT(*) AS cnt FROM user_progress WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = user_progress.user_id)'
         ).first();
         if (orphanRow && Number(orphanRow.cnt) > 0) {
-          console.error(`[D1 Auto-Migrate] Aborting user_progress rebuild: ${orphanRow.cnt} orphan rows detected`);
-          return;
+          throw new Error(`Aborting user_progress rebuild: ${orphanRow.cnt} orphan rows detected`);
         }
         await db.batch([
+          db.prepare('DROP TABLE IF EXISTS user_progress_new'),
           db.prepare(`
-            CREATE TABLE IF NOT EXISTS user_progress_new (
+            CREATE TABLE user_progress_new (
               user_id TEXT NOT NULL,
               bank_id TEXT NOT NULL DEFAULT '${DEFAULT_BANK_ID}',
               answers_data TEXT NOT NULL,
@@ -71,20 +69,13 @@ export async function ensureMultiBankSchema(db) {
               COALESCE(version, 1),
               COALESCE(updated_at, 0)
             FROM user_progress
-          `)
-        ]);
-        const afterRow = await db.prepare('SELECT COUNT(*) AS cnt FROM user_progress_new').first();
-        if (beforeRow && afterRow && Number(beforeRow.cnt) !== Number(afterRow.cnt)) {
-          console.error(`[D1 Auto-Migrate] Row count mismatch (${beforeRow.cnt} vs ${afterRow.cnt}); keeping original table`);
-          return;
-        }
-        await db.batch([
+          `),
           db.prepare('DROP TABLE user_progress'),
           db.prepare('ALTER TABLE user_progress_new RENAME TO user_progress')
         ]);
       }
 
-      // 幂等检查 users 表列与辅助表/索引（仅对支持 PRAGMA 的真实 D1/完整 Mock 生效，保持轻量 Mock 0 干扰）
+      // 幂等检查 users 表列与辅助表/索引（仅在缺失时执行 DDL，避免每次冷启动冗余写入）
       const usersInfoStmt = db.prepare('PRAGMA table_info(users)');
       const usersInfoRes = typeof usersInfoStmt.all === 'function' ? await usersInfoStmt.all() : null;
       const userCols = (usersInfoRes && Array.isArray(usersInfoRes.results)) ? usersInfoRes.results : [];
@@ -97,22 +88,45 @@ export async function ensureMultiBankSchema(db) {
         if (!userCols.some(c => c && c.name === 'hash_iters')) {
           alterOps.push(db.prepare(`ALTER TABLE users ADD COLUMN hash_iters INTEGER NOT NULL DEFAULT ${PBKDF2_ITERATIONS}`));
         }
-        alterOps.push(db.prepare(`
-          CREATE TABLE IF NOT EXISTS auth_rate_limits (
-            bucket TEXT PRIMARY KEY,
-            fail_count INTEGER NOT NULL DEFAULT 0,
-            window_start INTEGER NOT NULL,
-            locked_until INTEGER NOT NULL DEFAULT 0
-          )
-        `));
-        alterOps.push(db.prepare('CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON auth_rate_limits(window_start, locked_until)'));
-        alterOps.push(db.prepare('CREATE INDEX IF NOT EXISTS idx_resets_used ON password_resets(used)'));
 
-        if (typeof db.batch === 'function') {
-          await db.batch(alterOps);
-        } else {
-          for (const op of alterOps) {
-            if (typeof op.run === 'function') await op.run();
+        const existingIdxStmt = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_rate_limits_window', 'idx_resets_used', 'idx_resets_expires')");
+        const existingIdxRes = typeof existingIdxStmt.all === 'function' ? await existingIdxStmt.all() : null;
+        const idxSet = new Set(((existingIdxRes && Array.isArray(existingIdxRes.results)) ? existingIdxRes.results : []).map(r => r && r.name));
+
+        const rlInfoStmt = db.prepare('PRAGMA table_info(auth_rate_limits)');
+        const rlInfoRes = typeof rlInfoStmt.all === 'function' ? await rlInfoStmt.all() : null;
+        const hasRateLimitsTable = Boolean(rlInfoRes && Array.isArray(rlInfoRes.results) && rlInfoRes.results.length > 0);
+        if (!hasRateLimitsTable) {
+          alterOps.push(db.prepare(`
+            CREATE TABLE IF NOT EXISTS auth_rate_limits (
+              bucket TEXT PRIMARY KEY,
+              fail_count INTEGER NOT NULL DEFAULT 0,
+              window_start INTEGER NOT NULL,
+              locked_until INTEGER NOT NULL DEFAULT 0
+            )
+          `));
+        }
+        if (!hasRateLimitsTable || !idxSet.has('idx_rate_limits_window')) {
+          alterOps.push(db.prepare('CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON auth_rate_limits(window_start, locked_until)'));
+        }
+
+        const resetInfoStmt = db.prepare('PRAGMA table_info(password_resets)');
+        const resetInfoRes = typeof resetInfoStmt.all === 'function' ? await resetInfoStmt.all() : null;
+        const resetCols = (resetInfoRes && Array.isArray(resetInfoRes.results)) ? resetInfoRes.results : [];
+        if (resetCols.some(c => c && c.name === 'used') && !idxSet.has('idx_resets_used')) {
+          alterOps.push(db.prepare('CREATE INDEX IF NOT EXISTS idx_resets_used ON password_resets(used)'));
+        }
+        if (resetCols.some(c => c && c.name === 'expires_at') && !idxSet.has('idx_resets_expires')) {
+          alterOps.push(db.prepare('CREATE INDEX IF NOT EXISTS idx_resets_expires ON password_resets(expires_at)'));
+        }
+
+        if (alterOps.length > 0) {
+          if (typeof db.batch === 'function') {
+            await db.batch(alterOps);
+          } else {
+            for (const op of alterOps) {
+              if (typeof op.run === 'function') await op.run();
+            }
           }
         }
       }

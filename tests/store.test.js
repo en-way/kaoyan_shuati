@@ -202,4 +202,40 @@ describe('js/state/store.js 多题库状态隔离与 v37 旧数据无损迁移',
       DB.questionsMap = prevQuestionsMap;
     }
   });
+
+  it('回归: _userDataCache 返回独立克隆防污染、旧版缺失 resetAt 安全丢弃、importBackupPayload 清理残留重置', () => {
+    const store = new Map();
+    DB._customStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    DB.invalidateUserDataCache();
+    DB._blockedBanks.clear();
+    DB._storageWriteBlocked = false;
+
+    // 1. 原地修改 getUserData 返回对象不应污染缓存
+    DB.saveUserData({ answers: { Q_0001: { selected: ['B'], is_correct: true } }, mistakes: {} }, '2027_1000');
+    const copy1 = DB.getUserData('2027_1000');
+    copy1.answers.Q_0001.selected.push('C');
+    const copy2 = DB.getUserData('2027_1000');
+    assert.deepEqual(copy2.answers.Q_0001.selected, ['B']);
+
+    // 2. 旧版 { qids, resetAt: 0 } 不应伪造 Date.now() 误删新题
+    const keys = DB.getActiveKeys('2027_1000');
+    store.set(keys.PENDING_CHAPTER_RESET, JSON.stringify({ qids: ['Q_0001'], resetAt: 0 }));
+    assert.equal(DB.getPendingChapterReset('2027_1000'), null);
+
+    // 3. importBackupPayload 成功后必须清除残留 PENDING_CHAPTER_RESET / PENDING_OVERWRITE
+    DB.addPendingChapterReset(['Q_0001'], '2027_1000', Date.now());
+    DB.setPendingOverwrite(true, '2027_1000');
+    const imp = DB.importBackupPayload({
+      bankId: '2027_1000',
+      answers: { Q_0001: { selected: ['B'], is_correct: true } },
+      mistakes: {}
+    });
+    assert.equal(imp.success, true);
+    assert.equal(DB.getPendingChapterReset('2027_1000'), null);
+    assert.equal(DB.hasPendingOverwrite('2027_1000'), false);
+  });
 });

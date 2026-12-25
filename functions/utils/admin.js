@@ -15,9 +15,10 @@ export async function assertAdmin(request, env, body) {
     );
   }
 
-  const headerSecret = request.headers.get('x-admin-secret');
-  const bodySecret = (body && typeof body.adminSecret === 'string') ? body.adminSecret : '';
-  const provided = String(headerSecret || bodySecret || '').trim();
+  const rawHeader = request.headers.get('x-admin-secret');
+  const headerSecret = typeof rawHeader === 'string' ? rawHeader.trim() : '';
+  const bodySecret = (body && typeof body.adminSecret === 'string') ? body.adminSecret.trim() : '';
+  const provided = headerSecret || bodySecret;
   if (!provided) {
     throw new HttpError(400, '请输入管理员密钥', ErrorCode.BAD_REQUEST);
   }
