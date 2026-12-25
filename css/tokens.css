@@ -17,7 +17,7 @@ body.theme-light {
   --md-surface-container-high: #E9EEF6;
   --md-surface-container-highest: #DDE3EA;
 
-  --md-outline: #C4C7C5;
+  --md-outline: #747775;
   --md-outline-variant: #DDE3EA;
 
   --md-on-surface: #1F1F1F;
@@ -47,14 +47,10 @@ body.theme-light {
   --md-info-container: #CEE5FF;
   --md-on-info-container: #001D32;
 
-  /* ---- State Layers (Hover 8% / Focus 10% / Pressed 12%) ---- */
+  /* ---- State Layers (Hover 8% / Pressed 12%) ---- */
   --md-state-hover: rgba(31, 31, 31, 0.08);
-  --md-state-focus: rgba(31, 31, 31, 0.10);
   --md-state-pressed: rgba(31, 31, 31, 0.12);
-  --md-state-on-primary-hover: rgba(255, 255, 255, 0.08);
-  --md-state-on-primary-pressed: rgba(255, 255, 255, 0.12);
   --md-state-primary-hover: rgba(11, 87, 208, 0.08);
-  --md-state-primary-pressed: rgba(11, 87, 208, 0.12);
 
   /* ---- Elevation (克制淡阴影，仅浮层/弹窗/抽屉使用，卡片无阴影) ---- */
   --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px 1px rgba(0, 0, 0, 0.05);
@@ -81,6 +77,10 @@ body.theme-light {
   --md-missed-badge-bg: #C4EED0;
   --md-missed-badge-fg: #072711;
 
+  --btn-solid-green-bg: #146C2E;
+  --btn-solid-amber-bg: #7A5900;
+  --btn-solid-coral-bg: #B3261E;
+
   /* ---- Shape Scale ---- */
   --md-shape-xs: 4px;
   --md-shape-sm: 8px;
@@ -96,114 +96,12 @@ body.theme-light {
   --dur-fast: 130ms;
   --dur-base: 220ms;
   --dur-slow: 360ms;
-  --dur-enter: 420ms;
   --ease-spring: var(--md-ease-emphasized);
   --ease-bounce: cubic-bezier(0.34, 1.48, 0.64, 1);
-  --ease-out-expo: var(--md-ease-emphasized);
 
   /* ---- Typography (System Stack: Google Sans / Roboto -> Platform CJK) ---- */
   --font-family: "Google Sans", "Roboto", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
   --font-mono: "Roboto Mono", "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-
-  /* ---- 旧变量别名层 (Seamless Compatibility Layer) ---- */
-  --bg: var(--md-background);
-  --bg-rgb: 248 250 253;
-  --surface: var(--md-surface);
-  --surface-2: var(--md-surface-container);
-  --surface-3: var(--md-surface-container-high);
-  --border: var(--md-outline-variant);
-  --border-strong: var(--md-outline);
-  --fg: var(--md-on-surface);
-  --fg-muted: var(--md-on-surface-variant);
-  --fg-subtle: var(--md-on-surface-subtle);
-
-  --primary: var(--md-primary);
-  --primary-hover: var(--md-primary-hover);
-  --primary-fg: var(--md-on-primary);
-  --primary-soft: var(--md-primary-container);
-  --primary-soft-fg: var(--md-on-primary-container);
-
-  --grad-brand: var(--md-primary);
-  --grad-brand-wide: var(--md-primary);
-  --grad-mesh: none;
-
-  --shadow-brand: none;
-  --shadow-1: var(--md-elev-1);
-  --shadow-card: none;
-  --shadow-card-hover: none;
-  --shadow-float: var(--md-elev-3);
-  --shadow-modal: var(--md-elev-3);
-
-  --success: var(--md-success);
-  --success-soft: var(--md-success-container);
-  --danger: var(--md-error);
-  --danger-soft: var(--md-error-container);
-  --warning: var(--md-warning);
-  --warning-soft: var(--md-warning-container);
-  --info: var(--md-info);
-  --info-soft: var(--md-info-container);
-
-  --bg-main: var(--md-background);
-  --bg-card: var(--md-surface);
-  --bg-card-hover: var(--md-surface-container);
-  --bg-card-active: var(--md-surface-container-high);
-  --bg-elevated: var(--md-surface-container);
-  --bg-header: var(--md-surface);
-  --bg-header-solid: var(--md-surface);
-  --bg-backdrop: var(--md-scrim);
-  --bg-subtle: var(--md-surface-container);
-  --bg-subtle-hover: var(--md-surface-container-high);
-  --bg-input: var(--md-surface);
-
-  --border-color: var(--md-outline-variant);
-  --border-focus: var(--md-primary);
-
-  --text-primary: var(--md-on-surface);
-  --text-secondary: var(--md-on-surface-variant);
-  --text-muted: var(--md-on-surface-subtle);
-
-  --btn-solid-green-bg: #146C2E;
-  --btn-solid-amber-bg: #7A5900;
-  --btn-solid-coral-bg: #B3261E;
-
-  --accent-cyan: var(--md-primary);
-  --accent-cyan-hover: var(--md-primary-hover);
-  --accent-cyan-soft: var(--md-primary-container);
-  --accent-cyan-soft-hover: #C2D7FC;
-  --accent-cyan-border: rgba(11, 87, 208, 0.36);
-  --accent-on-primary: var(--md-on-primary);
-
-  --accent-blue: var(--md-info);
-  --accent-green: var(--md-success);
-  --accent-green-soft: var(--md-success-container);
-  --accent-green-border: rgba(20, 108, 46, 0.32);
-  --accent-coral: var(--md-error);
-  --accent-coral-soft: var(--md-error-container);
-  --accent-coral-border: rgba(179, 38, 30, 0.32);
-  --accent-amber: var(--md-warning);
-  --accent-amber-soft: var(--md-warning-container);
-  --accent-amber-border: rgba(122, 89, 0, 0.32);
-  --accent-gold: var(--md-warning);
-  --accent-purple: var(--md-info);
-  --accent-purple-soft: var(--md-info-container);
-  --accent-purple-border: rgba(0, 99, 155, 0.28);
-
-  --surface-control: var(--md-surface-container);
-  --surface-keycap: var(--md-surface-container-high);
-  --surface-keycap-border: var(--md-outline);
-  --surface-keycap-bottom: var(--md-outline);
-
-  --glow-cyan: none;
-  --glow-green: none;
-  --glow-coral: none;
-  --glow-amber: none;
-
-  --radius-sm: var(--md-shape-sm);
-  --radius-md: var(--md-shape-md);
-  --radius-lg: var(--md-shape-lg);
-  --radius-xl: var(--md-shape-xl);
-  --radius-pill: var(--md-shape-full);
-  --radius-full: var(--md-shape-full);
 
   /* ---- 流体自适应字号引擎 (Fluid Typography + 4档用户缩放倍率) ---- */
   --font-scale: 1;
@@ -226,9 +124,8 @@ body.theme-dark {
   --md-surface: #1E1F20;
   --md-surface-container: #282A2C;
   --md-surface-container-high: #333537;
-  --md-surface-container-highest: #3D4043;
 
-  --md-outline: #444746;
+  --md-outline: #8E918F;
   --md-outline-variant: #37393B;
 
   --md-on-surface: #E3E3E3;
@@ -258,12 +155,8 @@ body.theme-dark {
   --md-on-info-container: #CEE5FF;
 
   --md-state-hover: rgba(227, 227, 227, 0.08);
-  --md-state-focus: rgba(227, 227, 227, 0.10);
   --md-state-pressed: rgba(227, 227, 227, 0.12);
-  --md-state-on-primary-hover: rgba(6, 46, 111, 0.08);
-  --md-state-on-primary-pressed: rgba(6, 46, 111, 0.12);
   --md-state-primary-hover: rgba(168, 199, 250, 0.08);
-  --md-state-primary-pressed: rgba(168, 199, 250, 0.12);
 
   --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px 1px rgba(0, 0, 0, 0.18);
   --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.36), 0 2px 6px 2px rgba(0, 0, 0, 0.22);
@@ -288,98 +181,9 @@ body.theme-dark {
   --md-missed-badge-bg: #1E462C;
   --md-missed-badge-fg: #6DD58C;
 
-  /* ---- 旧变量别名层 (Dark) ---- */
-  --bg: var(--md-background);
-  --bg-rgb: 19 19 20;
-  --surface: var(--md-surface);
-  --surface-2: var(--md-surface-container);
-  --surface-3: var(--md-surface-container-high);
-  --border: var(--md-outline-variant);
-  --border-strong: var(--md-outline);
-  --fg: var(--md-on-surface);
-  --fg-muted: var(--md-on-surface-variant);
-  --fg-subtle: var(--md-on-surface-subtle);
-
-  --primary: var(--md-primary);
-  --primary-hover: var(--md-primary-hover);
-  --primary-fg: var(--md-on-primary);
-  --primary-soft: var(--md-primary-container);
-  --primary-soft-fg: var(--md-on-primary-container);
-
-  --grad-brand: var(--md-primary);
-  --grad-brand-wide: var(--md-primary);
-  --grad-mesh: none;
-
-  --shadow-brand: none;
-  --shadow-1: var(--md-elev-1);
-  --shadow-card: none;
-  --shadow-card-hover: none;
-  --shadow-float: var(--md-elev-3);
-  --shadow-modal: var(--md-elev-3);
-
-  --success: var(--md-success);
-  --success-soft: var(--md-success-container);
-  --danger: var(--md-error);
-  --danger-soft: var(--md-error-container);
-  --warning: var(--md-warning);
-  --warning-soft: var(--md-warning-container);
-  --info: var(--md-info);
-  --info-soft: var(--md-info-container);
-
-  --bg-main: var(--md-background);
-  --bg-card: var(--md-surface);
-  --bg-card-hover: var(--md-surface-container);
-  --bg-card-active: var(--md-surface-container-high);
-  --bg-elevated: var(--md-surface-container);
-  --bg-header: var(--md-surface);
-  --bg-header-solid: var(--md-surface);
-  --bg-backdrop: var(--md-scrim);
-  --bg-subtle: var(--md-surface-container);
-  --bg-subtle-hover: var(--md-surface-container-high);
-  --bg-input: var(--md-surface);
-
-  --border-color: var(--md-outline-variant);
-  --border-focus: var(--md-primary);
-
-  --text-primary: var(--md-on-surface);
-  --text-secondary: var(--md-on-surface-variant);
-  --text-muted: var(--md-on-surface-subtle);
-
   --btn-solid-green-bg: #146C2E;
   --btn-solid-amber-bg: #7A5900;
   --btn-solid-coral-bg: #B3261E;
-
-  --accent-cyan: var(--md-primary);
-  --accent-cyan-hover: var(--md-primary-hover);
-  --accent-cyan-soft: var(--md-primary-container);
-  --accent-cyan-soft-hover: #0B57D0;
-  --accent-cyan-border: rgba(168, 199, 250, 0.40);
-  --accent-on-primary: var(--md-on-primary);
-
-  --accent-blue: var(--md-info);
-  --accent-green: var(--md-success);
-  --accent-green-soft: var(--md-success-container);
-  --accent-green-border: rgba(109, 213, 140, 0.36);
-  --accent-coral: var(--md-error);
-  --accent-coral-soft: var(--md-error-container);
-  --accent-coral-border: rgba(242, 184, 181, 0.36);
-  --accent-amber: var(--md-warning);
-  --accent-amber-soft: var(--md-warning-container);
-  --accent-amber-border: rgba(227, 194, 106, 0.36);
-  --accent-gold: var(--md-warning);
-  --accent-purple: var(--md-info);
-  --accent-purple-soft: var(--md-info-container);
-  --accent-purple-border: rgba(147, 204, 255, 0.32);
-
-  --surface-control: var(--md-surface-container);
-  --surface-keycap: var(--md-surface-container-high);
-  --surface-keycap-border: var(--md-outline);
-  --surface-keycap-bottom: var(--md-outline);
-
-  --glow-cyan: none;
-  --glow-green: none;
-  --glow-coral: none;
-  --glow-amber: none;
 }
 
 html[data-font-size="sm"],
@@ -630,18 +434,15 @@ html.theme-switching *::after {
   transition: none !important;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-old(root) {
   animation: none;
   mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
   z-index: 1;
 }
 
 ::view-transition-new(root) {
   z-index: 2;
+  mix-blend-mode: normal;
   animation: themeReveal 320ms var(--md-ease-emphasized) both;
 }
 

@@ -169,13 +169,28 @@ export function createCloudSyncMethods(getApp) {
       }
 
       const activeKeys = this.getActiveSyncKeys(DB.currentBankId);
-      if (e.key === activeKeys.PROGRESS || e.key === activeKeys.IS_DIRTY || e.key === activeKeys.LAST_SYNC_TIME) {
+      const isProgressChanged = e.key === activeKeys.PROGRESS
+        || (activeKeys.LEGACY_PROGRESS && e.key === activeKeys.LEGACY_PROGRESS);
+      const isSyncMetaChanged = e.key === activeKeys.IS_DIRTY
+        || e.key === activeKeys.LAST_SYNC_TIME
+        || e.key === activeKeys.PENDING_OVERWRITE
+        || e.key === activeKeys.PENDING_CHAPTER_RESET
+        || e.key === KY_CONFIG.STORAGE_KEYS.CURRENT_BANK_ID;
+
+      if (isProgressChanged || isSyncMetaChanged) {
+        if (isProgressChanged && typeof DB.invalidateUserDataCache === 'function') {
+          DB.invalidateUserDataCache(DB.currentBankId);
+        }
         this.refreshBankSyncState(DB.currentBankId);
+        if (isProgressChanged && App && typeof App.refreshActiveViewData === 'function') {
+          App.refreshActiveViewData();
+        }
       }
     },
 
     init() {
-      if (typeof document !== 'undefined') {
+      if (typeof document !== 'undefined' && !this._clickListenerBound) {
+        this._clickListenerBound = true;
         document.addEventListener('click', (e) => {
           if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('#userDropdownMenu, [data-action="auth-toggle-menu"]')) {
             return;
@@ -227,6 +242,7 @@ export function createCloudSyncMethods(getApp) {
       const exactKeys = new Set([
         KY_CONFIG.STORAGE_KEYS.TOKEN,
         KY_CONFIG.STORAGE_KEYS.USER_INFO,
+        KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID,
         KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK,
         KY_CONFIG.STORAGE_KEYS.CURRENT_BANK_ID,
         KY_CONFIG.STORAGE_KEYS.MIGRATED_V38,
@@ -237,7 +253,20 @@ export function createCloudSyncMethods(getApp) {
       for (const k of exactKeys) {
         this._lsRemove(k);
       }
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const toDelete = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('kaoyan_corrupt_bak_')) toDelete.push(k);
+          }
+          for (const k of toDelete) localStorage.removeItem(k);
+        }
+      } catch (_) {}
       this._setSavedAdminSecret('');
+      this._lastAdminResult = null;
+      this._crossAccountBlocked = false;
+      if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache();
 
       this.token = null;
       this.currentUser = null;
@@ -258,9 +287,10 @@ export function createCloudSyncMethods(getApp) {
 
       this.renderAuthUI();
 
+      if (this._reloadTimer) clearTimeout(this._reloadTimer);
       if (reason && App && typeof App.showToast === 'function') {
         App.showToast(reason, 'info', 2000);
-        setTimeout(() => location.reload(), 650);
+        this._reloadTimer = setTimeout(() => location.reload(), 650);
       } else if (typeof location !== 'undefined') {
         location.reload();
       }
@@ -335,7 +365,10 @@ export function createCloudSyncMethods(getApp) {
             const payloadPart = this.token.split('.')[1];
             let base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
             while (base64.length % 4) base64 += '=';
-            const payload = JSON.parse(atob(base64));
+            const bin = atob(base64);
+            const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+            const jsonStr = typeof TextDecoder === 'function' ? new TextDecoder().decode(bytes) : bin;
+            const payload = JSON.parse(jsonStr);
             if (payload && payload.exp && (Date.now() / 1000) > payload.exp) {
               this.handleSessionExpired(true);
               return;
@@ -359,13 +392,13 @@ export function createCloudSyncMethods(getApp) {
           this.handleSessionExpired(true);
           return;
         }
-        if (res.status === 404) {
+        const parsed = await KyApi.parseResponse(res);
+        if (res.status === 404 && parsed.code === 'USER_DELETED') {
           await this.handleUserDeleted();
           return;
         }
 
         if (res.ok) {
-          const parsed = await KyApi.parseResponse(res);
           const data = parsed.data;
           if (parsed.ok && data.user) {
             this.currentUser = data.user;
@@ -430,23 +463,30 @@ export function createCloudSyncMethods(getApp) {
       }
 
       App.showToast('🧹 已清空本机当前题库所有刷题记录与错题本！', 'success', 2000);
-      setTimeout(() => location.reload(), 700);
+      if (this._reloadTimer) clearTimeout(this._reloadTimer);
+      this._reloadTimer = setTimeout(() => location.reload(), 700);
     },
 
     _applyLocalChapterReset(bankId, resetInfo) {
-      if (!resetInfo || !Array.isArray(resetInfo.qids) || resetInfo.qids.length === 0) return;
+      if (!resetInfo) return;
       const curData = DB.getUserData(bankId);
+      const resetMap = resetInfo.resetMap && typeof resetInfo.resetMap === 'object'
+        ? resetInfo.resetMap
+        : (Array.isArray(resetInfo.qids)
+            ? Object.fromEntries(resetInfo.qids.map(q => [q, resetInfo.resetAt || Date.now()]))
+            : {});
       let changed = false;
-      for (const qid of resetInfo.qids) {
+      for (const [qid, ts] of Object.entries(resetMap)) {
+        if (!Number.isFinite(ts) || ts <= 0) continue;
         const ans = curData.answers && curData.answers[qid];
         const ansTime = ans && ans.updated_at ? (Date.parse(ans.updated_at) || 0) : 0;
-        if (ans && ansTime <= resetInfo.resetAt) {
+        if (ans && ansTime <= ts) {
           delete curData.answers[qid];
           changed = true;
         }
         const mis = curData.mistakes && curData.mistakes[qid];
         const misTime = mis && mis.last_wrong_time ? (Date.parse(mis.last_wrong_time) || 0) : 0;
-        if (mis && misTime <= resetInfo.resetAt) {
+        if (mis && misTime <= ts) {
           delete curData.mistakes[qid];
           changed = true;
         }
@@ -456,11 +496,12 @@ export function createCloudSyncMethods(getApp) {
         const s = JSON.stringify(curData);
         DB._lsSet(keys.PROGRESS, s);
         if (keys.LEGACY_PROGRESS) DB._lsSet(keys.LEGACY_PROGRESS, s);
+        if (typeof DB.invalidateUserDataCache === 'function') DB.invalidateUserDataCache(bankId);
       }
     },
 
     /**
-     * ☁️ 上传指定题库进度到云端（支持 bankId、expectedVersion 乐观锁 409 局部合并重试、整库 overwrite）
+     * ☁️ 上传指定题库进度到云端（支持 bankId、resetMap、上传队列、expectedVersion 乐观锁 409 多轮重试、整库 overwrite）
      */
     async uploadToCloud(isSilent = false, targetBankId = null) {
       const App = getApp();
@@ -470,6 +511,13 @@ export function createCloudSyncMethods(getApp) {
       }
 
       const bankId = targetBankId || DB.currentBankId;
+      if (this._crossAccountBlocked) {
+        if (!isSilent && App && typeof App.showToast === 'function') {
+          App.showToast('⚠️ 检测到尚未完成的跨账号同步，请先从云端拉取新账号进度', 'warning', 4000);
+        }
+        return;
+      }
+
       const keys = this.getActiveSyncKeys(bankId);
 
       try {
@@ -504,31 +552,40 @@ export function createCloudSyncMethods(getApp) {
         if (!ok) return;
       }
 
-      if (this.isSyncing) return;
+      if (this.isSyncing) {
+        if (!this._queuedBankIds) this._queuedBankIds = new Set();
+        this._queuedBankIds.add(bankId);
+        if (!isSilent && App && typeof App.showToast === 'function') {
+          App.showToast('正在同步中，将在完成后自动补传...', 'info', 2500);
+        }
+        return;
+      }
 
+      let nextQueuedBankId = null;
       try {
         this.isSyncing = true;
         this.retryStatusText = '';
         this.updateSyncUI();
 
         // 在确认弹窗后现取最新数据，避免确认期间切换或新写入导致过期载荷
-        const compactData = DB.toCompact(bankId);
+        let compactData = DB.toCompact(bankId);
         let sentHash = this.computeDataFingerprint(compactData);
         const shouldOverwrite = DB.hasPendingOverwrite(bankId);
         const chapterReset = shouldOverwrite ? null : DB.getPendingChapterReset(bankId);
-        const expectedVersion = DB.getCloudVersion(bankId);
+        let expectedVersion = DB.getCloudVersion(bankId);
 
         const doPost = async (payloadCompact, ver, overwriteFlag, resetInfo = null) => {
           const bodyObj = {
             bankId,
             ...payloadCompact,
-            overwrite: !!overwriteFlag,
-            dataHash: this.computeDataFingerprint(payloadCompact)
+            overwrite: !!overwriteFlag
           };
           if (ver !== null && ver !== undefined) {
             bodyObj.expectedVersion = ver;
           }
-          if (!overwriteFlag && resetInfo && Array.isArray(resetInfo.qids) && resetInfo.qids.length > 0) {
+          if (!overwriteFlag && resetInfo && resetInfo.resetMap && Object.keys(resetInfo.resetMap).length > 0) {
+            bodyObj.resetMap = resetInfo.resetMap;
+          } else if (!overwriteFlag && resetInfo && Array.isArray(resetInfo.qids) && resetInfo.qids.length > 0) {
             bodyObj.resetQids = resetInfo.qids;
             bodyObj.resetAt = resetInfo.resetAt;
           }
@@ -551,43 +608,44 @@ export function createCloudSyncMethods(getApp) {
           );
         };
 
-        let res = await doPost(compactData, expectedVersion, shouldOverwrite, chapterReset);
+        let res = null;
+        let parsed = null;
+        let data = null;
+        const MAX_CONFLICT_RETRIES = 3;
 
-        if (res.status === 401) {
-          this.handleSessionExpired(isSilent);
-          return;
-        }
-        if (res.status === 404) {
-          await this.handleUserDeleted();
-          return;
-        }
+        for (let conflictAttempt = 0; conflictAttempt <= MAX_CONFLICT_RETRIES; conflictAttempt++) {
+          res = await doPost(compactData, expectedVersion, shouldOverwrite, chapterReset);
 
-        let parsed = await KyApi.parseResponse(res);
-        let data = parsed.data;
-
-        if (res.status === 409 && data && data.code === 'VERSION_CONFLICT') {
-          if (shouldOverwrite) {
-            DB.setCloudVersion(data.version, bankId);
-            res = await doPost(compactData, data.version, true, null);
-          } else {
-            DB.mergeFromCompact(data, bankId);
-            if (chapterReset) {
-              this._applyLocalChapterReset(bankId, chapterReset);
-            }
-            const mergedCompact = DB.toCompact(bankId);
-            sentHash = this.computeDataFingerprint(mergedCompact);
-            res = await doPost(mergedCompact, data.version, false, chapterReset);
-          }
           if (res.status === 401) {
             this.handleSessionExpired(isSilent);
             return;
           }
-          if (res.status === 404) {
+          parsed = await KyApi.parseResponse(res);
+          data = parsed.data;
+
+          if (res.status === 404 && parsed.code === 'USER_DELETED') {
             await this.handleUserDeleted();
             return;
           }
-          parsed = await KyApi.parseResponse(res);
-          data = parsed.data;
+
+          if (res.status === 409 && data && data.code === 'VERSION_CONFLICT' && conflictAttempt < MAX_CONFLICT_RETRIES) {
+            expectedVersion = data.version;
+            if (shouldOverwrite) {
+              DB.setCloudVersion(data.version, bankId);
+            } else {
+              DB.mergeFromCompact(data, bankId);
+              if (!DB.wasLastSaveOk()) {
+                throw new Error('本地存储写入失败（存储空间可能已满）');
+              }
+              if (chapterReset) {
+                this._applyLocalChapterReset(bankId, chapterReset);
+              }
+              compactData = DB.toCompact(bankId);
+              sentHash = this.computeDataFingerprint(compactData);
+            }
+            continue;
+          }
+          break;
         }
 
         if (!parsed.ok) {
@@ -664,6 +722,14 @@ export function createCloudSyncMethods(getApp) {
         this.isSyncing = false;
         this.retryStatusText = '';
         this.updateSyncUI();
+        if (this._queuedBankIds && this._queuedBankIds.size > 0) {
+          nextQueuedBankId = this._queuedBankIds.values().next().value;
+          this._queuedBankIds.delete(nextQueuedBankId);
+        }
+      }
+
+      if (nextQueuedBankId) {
+        await this.uploadToCloud(true, nextQueuedBankId);
       }
     },
 
@@ -671,7 +737,12 @@ export function createCloudSyncMethods(getApp) {
      * 📥 从云端下载当前题库进度
      */
     async downloadFromCloud(isSilent = false, options = {}) {
-      const { forceFull = false, throwOnError = false, bankId: explicitBankId = null } = options || {};
+      const {
+        forceFull = false,
+        throwOnError = false,
+        bankId: explicitBankId = null,
+        allowOverwriteDirty = false
+      } = options || {};
       const App = getApp();
       if (!this.token) {
         if (!isSilent) this.openAuthModal('login');
@@ -679,10 +750,17 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      const bankId = explicitBankId || DB.currentBankId;
+      const keys = this.getActiveSyncKeys(bankId);
+      const isBankDirty = this._lsGet(keys.IS_DIRTY) === '1' || (bankId === DB.currentBankId && this.isDirty);
+
       if (!isSilent) {
+        const dirtyNote = isBankDirty
+          ? '\n\n⚠️ 注意：本机当前存在尚未同步的答题记录，继续下载将被云端进度覆盖！'
+          : '';
         const ok = await App.showConfirm({
           title: '从云端下载覆盖',
-          message: '确定要从云端下载数据吗？\n下载后将用云端保存的进度覆盖本机当前题库进度。',
+          message: `确定要从云端下载数据吗？\n下载后将用云端保存的进度覆盖本机当前题库进度。${dirtyNote}`,
           confirmText: '确定下载覆盖',
           cancelText: '取消',
           danger: true
@@ -695,15 +773,11 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
-      const bankId = explicitBankId || DB.currentBankId;
-      const keys = this.getActiveSyncKeys(bankId);
-
       try {
         this.isSyncing = true;
         this.retryStatusText = '';
         this.updateSyncUI();
 
-        const isBankDirty = this._lsGet(keys.IS_DIRTY) === '1' || (bankId === DB.currentBankId && this.isDirty);
         const bankLastSync = parseInt(this._lsGet(keys.LAST_SYNC_TIME) || '0', 10) || (bankId === DB.currentBankId ? this.lastSyncTime : 0);
         const clientTime = (isSilent && !forceFull && !isBankDirty && bankLastSync) ? bankLastSync : 0;
 
@@ -732,14 +806,13 @@ export function createCloudSyncMethods(getApp) {
           if (throwOnError) throw new Error('登录凭证已失效，请重新登录');
           return;
         }
-        if (res.status === 404) {
+        const parsed = await KyApi.parseResponse(res);
+        const data = parsed.data;
+        if (res.status === 404 && parsed.code === 'USER_DELETED') {
           await this.handleUserDeleted();
           if (throwOnError) throw new Error('账号不存在或已被删除');
           return;
         }
-
-        const parsed = await KyApi.parseResponse(res);
-        const data = parsed.data;
         if (!parsed.ok) {
           throw new Error(parsed.error || data.error || '从云端下载失败');
         }
@@ -759,7 +832,13 @@ export function createCloudSyncMethods(getApp) {
           return;
         }
 
-        DB.setFromCloud(data, bankId);
+        // 静默下载遇到本地未同步脏数据时改为双向合并，避免无提示抹除用户离线答题记录
+        const shouldMerge = isSilent && isBankDirty && !allowOverwriteDirty;
+        if (shouldMerge) {
+          DB.mergeFromCompact(data, bankId);
+        } else {
+          DB.setFromCloud(data, bankId);
+        }
         if (!DB.wasLastSaveOk()) {
           this.retryStatusText = '';
           this.updateSyncUI();
@@ -767,18 +846,27 @@ export function createCloudSyncMethods(getApp) {
           return;
         }
 
-        DB.setPendingOverwrite(false, bankId);
-        DB.clearPendingChapterReset(bankId);
+        this._crossAccountBlocked = false;
+        if (this.currentUser && this.currentUser.id) {
+          this._lsSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, this.currentUser.id);
+        }
+
+        if (!shouldMerge) {
+          DB.setPendingOverwrite(false, bankId);
+          DB.clearPendingChapterReset(bankId);
+          this._lsRemove(keys.IS_DIRTY);
+        }
 
         const syncTime = data.updatedAt || Date.now();
         this._lsSet(keys.LAST_SYNC_TIME, String(syncTime));
         const newCompact = DB.toCompact(bankId);
-        this._lsSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(newCompact));
-        this._lsRemove(keys.IS_DIRTY);
+        if (!shouldMerge) {
+          this._lsSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(newCompact));
+        }
 
         if (bankId === DB.currentBankId) {
           this.lastSyncTime = syncTime;
-          this.isDirty = false;
+          this.isDirty = shouldMerge;
           this.isNetworkWeak = false;
         }
         this.retryStatusText = '';
@@ -786,7 +874,8 @@ export function createCloudSyncMethods(getApp) {
 
         if (!isSilent) {
           App.showToast('📥 云端数据同步成功！即将刷新呈现最新进度...', 'success', 2000);
-          setTimeout(() => location.reload(), 1200);
+          if (this._reloadTimer) clearTimeout(this._reloadTimer);
+          this._reloadTimer = setTimeout(() => location.reload(), 1200);
         }
       } catch (err) {
         console.error('Download failed:', err);
@@ -809,14 +898,6 @@ export function createCloudSyncMethods(getApp) {
         this.retryStatusText = '';
         this.updateSyncUI();
       }
-    },
-
-    async syncProgress(isSilent = false) {
-      return this.uploadToCloud(isSilent);
-    },
-
-    async fetchCloudProgress() {
-      return this.downloadFromCloud(true);
     }
   };
 }

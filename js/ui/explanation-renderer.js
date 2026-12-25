@@ -43,7 +43,9 @@ export function populateExplanationFields(q, ids) {
   }
 
   const analysisText = document.getElementById(ids.analysisId);
-  if (analysisText) analysisText.textContent = q.analysis || '暂无解析';
+  if (analysisText) {
+    analysisText.textContent = q.analysis || '本题为基础记忆考点，教材未附扩展文字解析，请结合标准答案与考点出处复习。';
+  }
 
   const tipsWrap = document.getElementById(ids.tipsWrapId);
   if (q.tips) {

@@ -35,7 +35,7 @@ export function isSafeQid(qid) {
 }
 
 export function normalizeUsername(raw) {
-  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return typeof raw === 'string' ? raw.normalize('NFKC').trim().toLowerCase() : '';
 }
 
 // 仅注册时强校验字符集（登录不限制，保证历史账号不受影响）
@@ -49,8 +49,8 @@ export function assertRegisterUsername(username) {
 }
 
 export function assertPassword(password) {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    throw new HttpError(400, `密码长度不能少于 ${MIN_PASSWORD_LENGTH} 位`, 'INVALID_PASSWORD');
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH || !password.trim()) {
+    throw new HttpError(400, `密码长度不能少于 ${MIN_PASSWORD_LENGTH} 位，且不能为纯空白`, 'INVALID_PASSWORD');
   }
   if (password.length > MAX_PASSWORD_LENGTH) {
     throw new HttpError(400, `密码长度不能超过 ${MAX_PASSWORD_LENGTH} 位`, 'INVALID_PASSWORD');

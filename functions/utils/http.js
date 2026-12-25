@@ -12,10 +12,18 @@ export const ErrorCode = Object.freeze({
   TOKEN_REVOKED: 'TOKEN_REVOKED',
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
+  METHOD_NOT_ALLOWED: 'METHOD_NOT_ALLOWED',
   USER_DELETED: 'USER_DELETED',
   CONFLICT: 'CONFLICT',
+  VERSION_CONFLICT: 'VERSION_CONFLICT',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  INVALID_USERNAME: 'INVALID_USERNAME',
+  INVALID_PASSWORD: 'INVALID_PASSWORD',
+  INVALID_BANK_ID: 'INVALID_BANK_ID',
+  RESET_CODE_INVALID: 'RESET_CODE_INVALID',
   CONFIG_ERROR: 'CONFIG_ERROR',
   SERVER_ERROR: 'SERVER_ERROR'
 });
@@ -25,8 +33,10 @@ const STATUS_TO_CODE = {
   401: ErrorCode.UNAUTHORIZED,
   403: ErrorCode.FORBIDDEN,
   404: ErrorCode.NOT_FOUND,
+  405: ErrorCode.METHOD_NOT_ALLOWED,
   409: ErrorCode.CONFLICT,
   413: ErrorCode.PAYLOAD_TOO_LARGE,
+  415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
   429: ErrorCode.RATE_LIMITED,
   500: ErrorCode.SERVER_ERROR
 };
@@ -37,32 +47,35 @@ const BASE_HEADERS = {
   'X-Content-Type-Options': 'nosniff'
 };
 
-export function jsonResponse(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: BASE_HEADERS });
+export function jsonResponse(data, status = 200, extraHeaders = null) {
+  const headers = extraHeaders ? { ...BASE_HEADERS, ...extraHeaders } : BASE_HEADERS;
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 // 统一错误体：{ success:false, error:<给用户看的文案>, code:<机器可读错误码> }
-export function errorResponse(message, status = 400, code) {
+export function errorResponse(message, status = 400, code, extraHeaders = null) {
   return jsonResponse(
     { success: false, error: message, code: code || STATUS_TO_CODE[status] || ErrorCode.SERVER_ERROR },
-    status
+    status,
+    extraHeaders
   );
 }
 
 // 业务异常：在处理流程中 throw，由 handleError 统一转为响应
 export class HttpError extends Error {
-  constructor(status, message, code) {
+  constructor(status, message, code, headers = null) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code || STATUS_TO_CODE[status] || ErrorCode.SERVER_ERROR;
+    this.headers = headers || null;
   }
 }
 
 // 统一异常出口：已知业务异常原样返回；未知异常只记日志，绝不把内部信息返回客户端
 export function handleError(err, label) {
   if (err instanceof HttpError) {
-    return errorResponse(err.message, err.status, err.code);
+    return errorResponse(err.message, err.status, err.code, err.headers);
   }
   if (err && err.code === ErrorCode.CONFIG_ERROR) {
     console.error(`[${label}] 配置错误:`, err.message);
@@ -79,17 +92,23 @@ export function requireDb(env) {
   return env.DB;
 }
 
-// 读取并校验 JSON 请求体：流式限制字节上限，且必须是普通 JSON 对象
+// 读取并校验 JSON 请求体：校验 Content-Type、流式限制字节上限，且必须是普通 JSON 对象
 export async function readJsonBody(request, maxBytes, { allowEmpty = false } = {}) {
-  const declared = parseInt(request.headers.get('content-length') || '0', 10);
-  if (declared > maxBytes) {
-    throw new HttpError(413, '请求体过大', ErrorCode.PAYLOAD_TOO_LARGE);
+  const rawContentLength = request.headers.get('content-length');
+  if (rawContentLength !== null && rawContentLength.trim() !== '') {
+    if (!/^\d+$/.test(rawContentLength.trim())) {
+      throw new HttpError(400, '无效的 Content-Length 请求头', ErrorCode.BAD_REQUEST);
+    }
+    const declared = parseInt(rawContentLength.trim(), 10);
+    if (declared > maxBytes) {
+      throw new HttpError(413, '请求体过大', ErrorCode.PAYLOAD_TOO_LARGE);
+    }
   }
 
   let text = '';
   if (request.body && typeof request.body.getReader === 'function') {
     const reader = request.body.getReader();
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
     let totalBytes = 0;
     try {
       while (true) {
@@ -105,7 +124,7 @@ export async function readJsonBody(request, maxBytes, { allowEmpty = false } = {
       text += decoder.decode();
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(400, '请求体读取失败', ErrorCode.BAD_REQUEST);
+      throw new HttpError(400, '请求体读取失败或包含非法 UTF-8 字节', ErrorCode.BAD_REQUEST);
     }
   } else {
     text = await request.text();
@@ -116,6 +135,13 @@ export async function readJsonBody(request, maxBytes, { allowEmpty = false } = {
 
   if (allowEmpty && !text.trim()) {
     return {};
+  }
+
+  // 防跨站 text/plain 简单 POST 绕过预检请求
+  const contentType = (request.headers.get('content-type') || '').toLowerCase();
+  const mediaType = contentType.split(';')[0].trim();
+  if (mediaType !== 'application/json') {
+    throw new HttpError(415, '请求头 Content-Type 必须为 application/json', ErrorCode.UNSUPPORTED_MEDIA_TYPE);
   }
 
   let parsed;

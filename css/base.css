@@ -57,6 +57,48 @@ a,
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 2000;
+  padding: 8px 14px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
+}
+
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mb-0 { margin-bottom: 0; }
+
+.admin-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.admin-secret-actions {
+  font-size: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.admin-secret-hint {
+  font-size: 11.5px;
+  color: var(--md-on-surface-subtle);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
 /* 等宽数字对齐 (防止计时器、题号、统计跳动) */
 .timer-val,
 .stat-number,

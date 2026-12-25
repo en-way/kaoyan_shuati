@@ -1,5 +1,6 @@
 import {
   generateSalt,
+  getJwtSecret,
   hashPassword,
   hashResetCode,
   signJwt,
@@ -21,8 +22,12 @@ import {
   clearRateLimit
 } from '../../utils/rate-limit.js';
 
+const GENERIC_RESET_ERR = '重置码无效或已过期，请核对后重试或联系管理员重新生成';
+
 export async function onRequestPost({ request, env }) {
   try {
+    getJwtSecret(env);
+
     const db = requireDb(env);
     await ensureMultiBankSchema(db);
     const body = await readJsonBody(request, MAX_AUTH_BODY_BYTES);
@@ -34,22 +39,19 @@ export async function onRequestPost({ request, env }) {
     assertPassword(body.newPassword);
 
     const ip = getClientIp(request);
-    const resetBucket = `reset_ip:${ip}`;
+    const resetBucket = ip ? `reset_ip:${ip}` : '';
     const now = Date.now();
     await assertNotRateLimited(db, resetBucket, now);
 
-    // 1. 取该账号最新且未使用的重置码记录
+    // 1. 取该账号最新且未使用的重置码记录（对外统一错误文案，防探测是否存在有效重置码）
     const record = await db.prepare(
       'SELECT id, code, expires_at, failed_attempts FROM password_resets WHERE username = ? AND used = 0 ORDER BY created_at DESC LIMIT 1'
     ).bind(username).first();
 
-    if (!record) {
+    if (!record || now >= record.expires_at) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
-      throw new HttpError(400, '该账号暂无有效的密码重置码，请联系管理员重新获取', 'RESET_CODE_MISSING');
-    }
-    if (now > record.expires_at) {
-      await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
-      throw new HttpError(400, '重置码已过期，请联系管理员重新生成', 'RESET_CODE_EXPIRED');
+      console.log(`[auth/reset-password] rejected reason=${record ? 'expired' : 'missing'}`);
+      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
     }
 
     // 2. 原子抢占「尝试名额」
@@ -59,44 +61,39 @@ export async function onRequestPost({ request, env }) {
 
     if (!claim.meta || claim.meta.changes !== 1) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
-      throw new HttpError(400, '重置码已失效（输错次数过多或已过期），请联系管理员重新生成', 'RESET_CODE_LOCKED');
+      console.log('[auth/reset-password] rejected reason=locked_or_expired');
+      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
     }
 
     // 3. 恒定时间比对 HMAC 后的重置码
     const givenHash = await hashResetCode(username, code, env);
     if (!(await timingSafeEqualStr(givenHash, record.code))) {
       await recordRateLimitAttempt(db, resetBucket, RATE_LIMIT_POLICIES.RESET_IP, now);
-      const attemptNo = (record.failed_attempts || 0) + 1;
-      const remain = Math.max(0, RESET_CODE_MAX_ATTEMPTS - attemptNo);
-      throw new HttpError(
-        400,
-        remain > 0
-          ? `重置码错误，请重新核对（还剩 ${remain} 次尝试机会）`
-          : '重置码错误且尝试次数已用尽，该重置码已作废，请联系管理员重新生成',
-        'RESET_CODE_INVALID'
-      );
+      console.log('[auth/reset-password] rejected reason=mismatch');
+      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
     }
 
     const user = await db.prepare('SELECT id, username, nickname, token_version FROM users WHERE username = ?')
       .bind(username).first();
-    if (!user) throw new HttpError(404, '关联的用户不存在');
+    if (!user) throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
 
-    // 4. 原子「消费」重置码
-    const consume = await db.prepare(
-      'UPDATE password_resets SET used = 1 WHERE id = ? AND used = 0'
-    ).bind(record.id).run();
-    if (!consume.meta || consume.meta.changes !== 1) {
-      throw new HttpError(400, '该重置码已被使用，请联系管理员重新生成', 'RESET_CODE_USED');
-    }
-
-    // 5. 更新密码 + 原子自增 token_version（0 毫秒精确吊销所有旧 JWT）并清理过期记录
+    // 4. 先完成新密码哈希，再原子消费重置码与更新密码（避免哈希异常白白烧毁重置码）
     const newSalt = generateSalt();
     const newHash = await hashPassword(body.newPassword, newSalt, PBKDF2_ITERATIONS);
     const nextTv = (Number.isFinite(user.token_version) ? user.token_version : 1) + 1;
+
+    const consume = await db.prepare(
+      'UPDATE password_resets SET used = 1 WHERE id = ? AND used = 0 AND expires_at > ?'
+    ).bind(record.id, now).run();
+    if (!consume.meta || consume.meta.changes !== 1) {
+      throw new HttpError(400, GENERIC_RESET_ERR, 'RESET_CODE_INVALID');
+    }
+
     await db.batch([
       db.prepare('UPDATE users SET password_hash = ?, salt = ?, token_version = ?, hash_iters = ?, updated_at = ? WHERE id = ?')
         .bind(newHash, newSalt, nextTv, PBKDF2_ITERATIONS, now, user.id),
-      db.prepare('DELETE FROM password_resets WHERE expires_at < ?').bind(now)
+      db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').bind(now),
+      db.prepare('DELETE FROM password_resets WHERE used = 1')
     ]);
 
     await clearRateLimit(db, resetBucket);

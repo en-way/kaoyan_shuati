@@ -86,8 +86,25 @@ function createAuthMockDb() {
           return { meta: { changes: 1 } };
         }
         if (s.startsWith('INSERT INTO auth_rate_limits')) {
-          const [bucket, fail_count, window_start, locked_until] = args;
-          rateLimits.set(bucket, { bucket, fail_count, window_start, locked_until });
+          // Atomic SQL upsert: (bucket, now, maxFails, now, lockMs, now, windowMs, now, windowMs, now, now, windowMs, maxFails, now, lockMs)
+          const [bucket, now, maxFails, , lockMs, , windowMs] = args;
+          const prev = rateLimits.get(bucket);
+          if (!prev || (now - prev.window_start) > windowMs) {
+            const fail_count = 1;
+            const locked_until = fail_count >= maxFails ? now + lockMs : 0;
+            rateLimits.set(bucket, { bucket, fail_count, window_start: now, locked_until });
+          } else {
+            const fail_count = prev.fail_count + 1;
+            const locked_until = fail_count >= maxFails ? now + lockMs : 0;
+            rateLimits.set(bucket, { bucket, fail_count, window_start: prev.window_start, locked_until });
+          }
+          return { meta: { changes: 1 } };
+        }
+        if (s.startsWith('DELETE FROM auth_rate_limits WHERE locked_until < ?')) {
+          const [now, staleBefore] = args;
+          for (const [k, v] of rateLimits.entries()) {
+            if (v.locked_until < now && v.window_start < staleBefore) rateLimits.delete(k);
+          }
           return { meta: { changes: 1 } };
         }
         if (s.startsWith('DELETE FROM auth_rate_limits WHERE bucket = ?')) {
@@ -105,9 +122,15 @@ function createAuthMockDb() {
           resets.set(id, { id, username, code, created_at, expires_at, used: 0, failed_attempts: 0 });
           return { meta: { changes: 1 } };
         }
+        if (s.startsWith('DELETE FROM password_resets WHERE used = 1')) {
+          for (const [k, r] of resets.entries()) {
+            if (r.used === 1) resets.delete(k);
+          }
+          return { meta: { changes: 1 } };
+        }
         if (s.startsWith('DELETE FROM password_resets')) {
           for (const [k, r] of resets.entries()) {
-            if (r.expires_at < args[0] || r.used === 1) resets.delete(k);
+            if (r.expires_at <= args[0] || r.used === 1) resets.delete(k);
           }
           return { meta: { changes: 1 } };
         }
@@ -164,14 +187,14 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
     };
   });
 
-  it('注册成功应返回 200 与有效 JWT；重复账号返回 409', async () => {
+  it('注册成功应返回 201 与有效 JWT；重复账号返回 409', async () => {
     const req1 = new Request('https://kaoyan.test/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.10' },
       body: JSON.stringify({ username: 'student_01', nickname: '冲刺选手', password: 'Password123' })
     });
     const res1 = await registerPost({ request: req1, env });
-    assert.equal(res1.status, 200);
+    assert.equal(res1.status, 201);
     const data1 = await res1.json();
     assert.equal(data1.success, true);
     assert.ok(data1.token);
@@ -346,5 +369,41 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
     assert.equal(cfgRes.status, 500);
     const cfgBody = await cfgRes.json();
     assert.equal(cfgBody.code, 'CONFIG_ERROR');
+
+    // 4. Retry-After 头应存在于 429 响应中
+    assert.ok(Number(rateRes.headers.get('Retry-After')) > 0);
+
+    // 5. verify-secret 未绑定 DB 时应 fail-closed 返回 500 CONFIG_ERROR（防止跳过限流爆破）
+    const noDbRes = await verifyAdminPost({
+      request: new Request('https://kaoyan.test/api/admin/verify-secret', {
+        method: 'POST',
+        headers: { 'x-admin-secret': env.ADMIN_SECRET }
+      }),
+      env: { ADMIN_SECRET: env.ADMIN_SECRET }
+    });
+    assert.equal(noDbRes.status, 500);
+
+    // 6. register 缺少 JWT_SECRET 时必须在建号前拦截返回 500 CONFIG_ERROR
+    const regNoJwtRes = await registerPost({
+      request: new Request('https://kaoyan.test/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.77' },
+        body: JSON.stringify({ username: 'orphan_guard', password: 'Password123' })
+      }),
+      env: { DB: db }
+    });
+    assert.equal(regNoJwtRes.status, 500);
+    assert.equal(db.users.has('orphan_guard'), false);
+
+    // 7. text/plain 简单 POST 必须返回 415 UNSUPPORTED_MEDIA_TYPE
+    const ctRes = await loginPost({
+      request: new Request('https://kaoyan.test/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain', 'cf-connecting-ip': '203.0.113.88' },
+        body: JSON.stringify({ username: 'bob2027', password: 'Password123' })
+      }),
+      env
+    });
+    assert.equal(ctRes.status, 415);
   });
 });

@@ -15,9 +15,15 @@ export async function assertAdmin(request, env, body) {
     );
   }
 
-  const provided = String(request.headers.get('x-admin-secret') || (body && body.adminSecret) || '').trim();
+  const headerSecret = request.headers.get('x-admin-secret');
+  const bodySecret = (body && typeof body.adminSecret === 'string') ? body.adminSecret : '';
+  const provided = String(headerSecret || bodySecret || '').trim();
   if (!provided) {
     throw new HttpError(400, '请输入管理员密钥', ErrorCode.BAD_REQUEST);
+  }
+
+  if (configured.length < 16) {
+    console.warn('[Security Warning] ADMIN_SECRET 长度不足 16 字符，建议更换为 32 位以上随机串');
   }
 
   if (!(await timingSafeEqualStr(provided, configured))) {

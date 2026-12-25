@@ -8,13 +8,14 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20271123_${VERSION}_24`;
+const ASSET_VER = `20261225_${VERSION}_25`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
 // 移除 Cloudflare Pages 重定向产生的 redirected: true 标记，防止 Chromium/Edge PWA 拦截加载
 function cleanResponse(res) {
   if (!res || !res.redirected) return res;
+  if ([204, 205, 304].includes(res.status)) return res;
   return new Response(res.body, {
     status: res.status,
     statusText: res.statusText,
@@ -32,7 +33,6 @@ const CORE_SHELL_ASSETS = [
   `./css/modals.css?v=${ASSET_VER}`,
   `./css/responsive.css?v=${ASSET_VER}`,
   `./js/main.js?v=${ASSET_VER}`,
-  `./js/app.js?v=${ASSET_VER}`,
   './js/config.js',
   './js/api.js',
   './js/state/store.js',
@@ -59,6 +59,29 @@ const CORE_SHELL_ASSETS = [
   './icons/apple-touch-icon.png'
 ];
 
+// 根据当前 catalog.json 清理 BANK_CACHE_NAME 中已过期的旧版本题库 JSON
+async function pruneStaleBankCache() {
+  try {
+    const shellCache = await caches.open(CACHE_NAME);
+    const catalogRes = await shellCache.match(`./data/catalog.json?v=${ASSET_VER}`);
+    if (!catalogRes) return;
+    const catalog = await catalogRes.json();
+    const banks = (catalog && Array.isArray(catalog.banks)) ? catalog.banks : [];
+    const validUrls = new Set();
+    for (const b of banks) {
+      if (!b || !b.version) continue;
+      if (b.file) validUrls.add(new URL(`${b.file}?v=${b.version}`, self.location.origin).href);
+      if (b.fallbackFile) validUrls.add(new URL(`${b.fallbackFile}?v=${b.version}`, self.location.origin).href);
+    }
+    if (validUrls.size === 0) return;
+    const bankCache = await caches.open(BANK_CACHE_NAME);
+    const keys = await bankCache.keys();
+    await Promise.all(
+      keys.map((req) => (validUrls.has(req.url) ? null : bankCache.delete(req)))
+    );
+  } catch (_) {}
+}
+
 // 1. Install: 以 no-cache 绕过 HTTP 缓存预缓存 App Shell，并立即 skipWaiting()
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -80,7 +103,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activate: 清理所有非当前 CACHE_NAME 与独立题库缓存 BANK_CACHE_NAME 的旧缓存并立即接管页面 clients.claim()
+// 2. Activate: 清理旧 App Shell 缓存 + 清理失效旧版题库缓存并接管页面
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
@@ -92,13 +115,14 @@ self.addEventListener('activate', (event) => {
           }
         })
       ))
+      .then(() => pruneStaleBankCache())
       .then(() => self.clients.claim())
   );
 });
 
 // 3. Fetch:
 // - 非 GET、非同源、/api/* 路径：严禁缓存，直接走网络
-// - data/banks/*.json 与 data/questions.json：运行时按需缓存
+// - data/banks/*.json 与 data/questions.json：URL 已带 ?v=<version>，采用 Cache-First（命中不再后台重复下载 1.86MB）
 // - 页面导航、/js/*.js、/css/*.css、/data/catalog.json 等同源静态资源：Network-First (cache: 'no-cache') + 离线回退
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -114,22 +138,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(BANK_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request);
-        const networkFetch = fetch(request, { cache: 'no-cache' })
-          .then(async (res) => {
-            const cleaned = cleanResponse(res);
-            if (cleaned && cleaned.status === 200) {
-              await cache.put(request, cleaned.clone());
-            }
-            return cleaned;
-          })
-          .catch(() => null);
-
         if (cached) {
-          event.waitUntil(networkFetch);
           return cached;
         }
-        const netRes = await networkFetch;
-        if (netRes) return netRes;
+        try {
+          const res = await fetch(request, { cache: 'no-cache' });
+          const cleaned = cleanResponse(res);
+          if (cleaned && cleaned.status === 200) {
+            await cache.put(request, cleaned.clone());
+          }
+          if (cleaned) return cleaned;
+        } catch (_) {}
 
         return new Response(JSON.stringify({ error: '离线状态且该年份题库尚未在本地缓存' }), {
           status: 503,
@@ -147,6 +166,18 @@ self.addEventListener('fetch', (event) => {
     !/\.[^/]+$/.test(url.pathname)
   );
   if (isPageNavigation) {
+    const fallbackRoot = async () => {
+      const cachedRoot = await caches.match('/');
+      if (cachedRoot) {
+        return cleanResponse(cachedRoot);
+      }
+      return new Response('离线状态且无对应本地缓存', {
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: new Headers({ 'Content-Type': 'text/plain; charset=utf-8' })
+      });
+    };
+
     event.respondWith(
       fetch('/', { cache: 'no-cache' })
         .then(async (networkResponse) => {
@@ -157,26 +188,19 @@ self.addEventListener('fetch', (event) => {
               const cache = await caches.open(CACHE_NAME);
               await cache.put('/', responseClone);
             } catch (_) {}
+            return cleaned;
+          }
+          if (cleaned && cleaned.status >= 500) {
+            return fallbackRoot();
           }
           return cleaned;
         })
-        .catch(async () => {
-          const cachedRoot = await caches.match('/');
-          if (cachedRoot) {
-            return cleanResponse(cachedRoot);
-          }
-
-          return new Response('离线状态且无对应本地缓存', {
-            status: 503,
-            statusText: 'Service Unavailable',
-            headers: new Headers({ 'Content-Type': 'text/plain; charset=utf-8' })
-          });
-        })
+        .catch(() => fallbackRoot())
     );
     return;
   }
 
-  // Network-First: 联网时强制校验最新版本并写回缓存，断网时回退缓存
+  // Network-First: 联网时强制校验最新版本并写回缓存，断网时回退缓存（ignoreSearch 兜底版本参数变化）
   event.respondWith(
     fetch(request, { cache: 'no-cache' })
       .then(async (networkResponse) => {
@@ -191,7 +215,9 @@ self.addEventListener('fetch', (event) => {
         return cleaned;
       })
       .catch(async () => {
-        const cachedResponse = await caches.match(request)
+        const shellCache = await caches.open(CACHE_NAME);
+        const cachedResponse = await shellCache.match(request)
+          || await shellCache.match(request, { ignoreSearch: true })
           || await caches.match(url.pathname);
         if (cachedResponse) {
           return cleanResponse(cachedResponse);

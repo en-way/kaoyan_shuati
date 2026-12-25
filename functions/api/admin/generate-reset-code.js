@@ -2,7 +2,13 @@ import { generate6DigitCode, hashResetCode } from '../../utils/auth.js';
 import { assertAdmin } from '../../utils/admin.js';
 import { jsonResponse, handleError, requireDb, readJsonBody, HttpError, ErrorCode } from '../../utils/http.js';
 import { normalizeUsername } from '../../utils/validate.js';
-import { MAX_AUTH_BODY_BYTES, RESET_CODE_TTL_MS, RESET_CODE_TTL_MINUTES, RATE_LIMIT_POLICIES } from '../../utils/constants.js';
+import {
+  MAX_AUTH_BODY_BYTES,
+  MAX_USERNAME_LENGTH,
+  RESET_CODE_TTL_MS,
+  RESET_CODE_TTL_MINUTES,
+  RATE_LIMIT_POLICIES
+} from '../../utils/constants.js';
 import { ensureMultiBankSchema } from '../../utils/db-migrate.js';
 import {
   getClientIp,
@@ -14,7 +20,7 @@ import {
 export async function onRequestPost({ request, env }) {
   let db = null;
   const ip = getClientIp(request);
-  const adminBucket = `admin_ip:${ip}`;
+  const adminBucket = ip ? `admin_ip:${ip}` : '';
   const now = Date.now();
 
   try {
@@ -28,7 +34,9 @@ export async function onRequestPost({ request, env }) {
     await clearRateLimit(db, adminBucket);
 
     const username = normalizeUsername(body.username);
-    if (!username) throw new HttpError(400, '请输入需要重置密码的学员账号/用户名');
+    if (!username || username.length > MAX_USERNAME_LENGTH) {
+      throw new HttpError(400, '请输入有效的学员账号/用户名');
+    }
 
     const user = await db.prepare('SELECT id, username, nickname FROM users WHERE username = ?')
       .bind(username).first();
@@ -45,8 +53,11 @@ export async function onRequestPost({ request, env }) {
       db.prepare(
         'INSERT INTO password_resets (id, username, code, created_at, expires_at, used, failed_attempts) VALUES (?, ?, ?, ?, ?, 0, 0)'
       ).bind(crypto.randomUUID(), user.username, codeHash, now, expiresAt),
-      db.prepare('DELETE FROM password_resets WHERE expires_at < ? OR used = 1').bind(now)
+      db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').bind(now),
+      db.prepare('DELETE FROM password_resets WHERE used = 1')
     ]);
+
+    console.log(`[admin/generate-reset-code] Issued reset code for userId=${user.id}`);
 
     return jsonResponse({
       success: true,

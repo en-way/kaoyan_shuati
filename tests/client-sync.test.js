@@ -143,8 +143,9 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
 
     assert.equal(sentBodies.length, 1);
     assert.equal(sentBodies[0].overwrite, false);
-    assert.deepEqual(sentBodies[0].resetQids, ['Q_0001', 'Q_0002']);
-    assert.ok(sentBodies[0].resetAt > 0);
+    assert.ok(sentBodies[0].resetMap);
+    assert.ok(sentBodies[0].resetMap.Q_0001 > 0);
+    assert.ok(sentBodies[0].resetMap.Q_0002 > 0);
     assert.equal(DB.getPendingChapterReset('2027_1000'), null);
   });
 

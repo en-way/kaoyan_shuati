@@ -30,6 +30,17 @@ export const DB = {
   questionsMap: {},
   _storageWriteBlocked: false,
   _lastSaveOk: true,
+  _bankLoadSeq: 0,
+  _bankLoadController: null,
+  _userDataCache: Object.create(null),
+
+  invalidateUserDataCache(bankId = null) {
+    if (!bankId) {
+      this._userDataCache = Object.create(null);
+      return;
+    }
+    delete this._userDataCache[bankId];
+  },
 
   /**
    * 获取当前使用的 storage 对象（支持在 Node.js 测试中注入 mockStorage）
@@ -128,7 +139,7 @@ export const DB = {
           version: ASSET_VERSION,
           file: 'data/banks/2027_1000.json',
           fallbackFile: 'data/questions.json',
-          description: '2027 考研政治 1000 题全量官方解析版'
+          description: '2027 考研政治 1000 题官方答案与核心解析版'
         }
       ]
     };
@@ -195,32 +206,46 @@ export const DB = {
   },
 
   /**
-   * 加载指定题库 JSON 并构建 questionsMap
+   * 加载指定题库 JSON 并构建 questionsMap（带请求序号防快速切换竞态）
    */
   async loadBankQuestions(bankId = DEFAULT_BANK_ID, fetchImpl = globalThis.fetch) {
+    const seq = ++this._bankLoadSeq;
+    if (this._bankLoadController) {
+      try { this._bankLoadController.abort(); } catch (_) {}
+      this._bankLoadController = null;
+    }
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    this._bankLoadController = controller;
+
     const meta = this.getBankMeta(bankId);
     const ver = meta.version || ASSET_VERSION;
-    const candidateUrls = [
-      `${meta.file}?v=${ver}`,
-      `./${meta.file}?v=${ver}`
-    ];
-    if (meta.fallbackFile) {
+    const candidateUrls = [];
+    if (meta.file) candidateUrls.push(`${meta.file}?v=${ver}`);
+    if (meta.fallbackFile && meta.fallbackFile !== meta.file) {
       candidateUrls.push(`${meta.fallbackFile}?v=${ver}`);
-      candidateUrls.push(`./${meta.fallbackFile}?v=${ver}`);
     }
 
     let loadedData = null;
     let lastErr = null;
     for (const url of candidateUrls) {
+      if (seq !== this._bankLoadSeq) return false;
       try {
-        const res = await fetchImpl(url);
+        const res = controller
+          ? await fetchImpl(url, { signal: controller.signal })
+          : await fetchImpl(url);
         if (res && res.ok) {
           loadedData = await res.json();
           break;
         }
       } catch (e) {
+        if (seq !== this._bankLoadSeq) return false;
         lastErr = e;
       }
+    }
+
+    if (seq !== this._bankLoadSeq) return false;
+    if (this._bankLoadController === controller) {
+      this._bankLoadController = null;
     }
 
     if (!loadedData || !Array.isArray(loadedData.questions)) {
@@ -237,6 +262,7 @@ export const DB = {
     for (const q of loadedData.questions) {
       this.questionsMap[q.id] = q;
     }
+    this.invalidateUserDataCache(this.currentBankId);
 
     const storage = this._getStorage();
     if (storage) {
@@ -259,10 +285,11 @@ export const DB = {
   },
 
   /**
-   * 读取指定题库（默认当前题库）的用户做题与错题记录
+   * 读取指定题库（默认当前题库）的用户做题与错题记录（带 raw 字符串校验的内存缓存）
    */
   getUserData(bankId = this.currentBankId) {
-    if (!this._getStorage()) return { answers: {}, mistakes: {} };
+    const storage = this._getStorage();
+    if (!storage) return { answers: {}, mistakes: {} };
 
     this.migrateLegacyStorageIfNeeded();
     const keys = this.getActiveKeys(bankId);
@@ -271,12 +298,18 @@ export const DB = {
       || (keys.LEGACY_PROGRESS ? this._lsGet(keys.LEGACY_PROGRESS) : null);
 
     if (raw) {
+      const cached = this._userDataCache[keys.bankId];
+      if (cached && cached.raw === raw && cached.storage === storage) {
+        this._storageWriteBlocked = false;
+        return cached.data;
+      }
       try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           if (!parsed.answers || typeof parsed.answers !== 'object' || Array.isArray(parsed.answers)) parsed.answers = {};
           if (!parsed.mistakes || typeof parsed.mistakes !== 'object' || Array.isArray(parsed.mistakes)) parsed.mistakes = {};
           this._storageWriteBlocked = false;
+          this._userDataCache[keys.bankId] = { raw, storage, data: parsed };
           return parsed;
         }
       } catch (e) {
@@ -313,6 +346,8 @@ export const DB = {
     this._lastSaveOk = ok;
     if (!ok) return false;
 
+    this._userDataCache[keys.bankId] = { raw: serialized, storage: this._getStorage(), data: normalized };
+
     if (keys.LEGACY_PROGRESS) {
       this._lsSet(keys.LEGACY_PROGRESS, serialized);
     }
@@ -340,7 +375,7 @@ export const DB = {
   },
 
   /**
-   * 记录/读取章节局部重置范围（防止 409 冲突时覆盖他端其他章节进度）
+   * 记录/读取章节局部重置范围（逐题独立时间戳 resetMap，兼容旧版 { qids, resetAt } 格式）
    */
   getPendingChapterReset(bankId = this.currentBankId) {
     const keys = this.getActiveKeys(bankId);
@@ -348,11 +383,26 @@ export const DB = {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.qids) && parsed.qids.length > 0) {
-        return {
-          qids: parsed.qids,
-          resetAt: Number.isFinite(parsed.resetAt) ? parsed.resetAt : Date.now()
-        };
+      if (parsed && parsed.resetMap && typeof parsed.resetMap === 'object' && !Array.isArray(parsed.resetMap)) {
+        const cleanMap = {};
+        for (const [qid, ts] of Object.entries(parsed.resetMap)) {
+          if (isSafeQid(qid) && Number.isFinite(ts) && ts > 0) cleanMap[qid] = ts;
+        }
+        const qids = Object.keys(cleanMap);
+        if (qids.length > 0) {
+          const maxTs = Math.max(...Object.values(cleanMap));
+          return { resetMap: cleanMap, qids, resetAt: maxTs };
+        }
+      } else if (parsed && Array.isArray(parsed.qids) && parsed.qids.length > 0) {
+        const ts = Number.isFinite(parsed.resetAt) && parsed.resetAt > 0 ? parsed.resetAt : Date.now();
+        const cleanMap = {};
+        for (const qid of parsed.qids) {
+          if (isSafeQid(qid)) cleanMap[qid] = ts;
+        }
+        const qids = Object.keys(cleanMap);
+        if (qids.length > 0) {
+          return { resetMap: cleanMap, qids, resetAt: ts };
+        }
       }
     } catch (_) {}
     return null;
@@ -362,13 +412,15 @@ export const DB = {
     if (!Array.isArray(qids) || qids.length === 0) return;
     const keys = this.getActiveKeys(bankId);
     const existing = this.getPendingChapterReset(bankId);
-    const mergedSet = new Set(existing ? existing.qids : []);
+    const nextMap = existing && existing.resetMap ? { ...existing.resetMap } : {};
+    const safeTs = Number.isFinite(resetAt) && resetAt > 0 ? resetAt : Date.now();
     for (const qid of qids) {
-      if (typeof qid === 'string' && qid) mergedSet.add(qid);
+      if (isSafeQid(qid)) {
+        nextMap[qid] = Math.max(nextMap[qid] || 0, safeTs);
+      }
     }
     this._lsSet(keys.PENDING_CHAPTER_RESET, JSON.stringify({
-      qids: Array.from(mergedSet),
-      resetAt
+      resetMap: nextMap
     }));
   },
 
@@ -402,11 +454,15 @@ export const DB = {
     const merged = mergeFromCompactPayload(current, cloudData);
     this._storageWriteBlocked = false;
     const keys = this.getActiveKeys(bankId);
-    if (this._getStorage()) {
+    const storage = this._getStorage();
+    if (storage) {
       const s = JSON.stringify(merged);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
-      if (ok && keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+      if (ok) {
+        this._userDataCache[keys.bankId] = { raw: s, storage, data: merged };
+        if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+      }
     }
     if (cloudData && Number.isFinite(cloudData.version)) {
       this.setCloudVersion(cloudData.version, bankId);
@@ -418,11 +474,15 @@ export const DB = {
     const newUserData = snapshotFromCompactPayload(cloudData);
     this._storageWriteBlocked = false;
     const keys = this.getActiveKeys(bankId);
-    if (this._getStorage()) {
+    const storage = this._getStorage();
+    if (storage) {
       const s = JSON.stringify(newUserData);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
-      if (ok && keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+      if (ok) {
+        this._userDataCache[keys.bankId] = { raw: s, storage, data: newUserData };
+        if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+      }
     }
     if (cloudData && Number.isFinite(cloudData.version)) {
       this.setCloudVersion(cloudData.version, bankId);
@@ -474,7 +534,10 @@ export const DB = {
       }
     }
 
-    this.saveUserData(userData);
+    if (!this.saveUserData(userData)) {
+      this.invalidateUserDataCache(this.currentBankId);
+      return { success: false, error: 'storage_write_failed' };
+    }
 
     return {
       success: true,
@@ -490,14 +553,18 @@ export const DB = {
 
   toggleFlag(qid) {
     const userData = this.getUserData();
+    const prev = userData.answers[qid] ? Boolean(userData.answers[qid].is_flagged) : false;
     const now = new Date().toISOString();
     if (!userData.answers[qid]) {
       userData.answers[qid] = { selected: [], time_spent: 0, is_flagged: true, updated_at: now };
     } else {
-      userData.answers[qid].is_flagged = !userData.answers[qid].is_flagged;
+      userData.answers[qid].is_flagged = !prev;
       userData.answers[qid].updated_at = now;
     }
-    this.saveUserData(userData);
+    if (!this.saveUserData(userData)) {
+      this.invalidateUserDataCache(this.currentBankId);
+      return prev;
+    }
     return userData.answers[qid].is_flagged;
   },
 
@@ -505,27 +572,41 @@ export const DB = {
     const userData = this.getUserData();
     if (!examDraftAnswers || typeof examDraftAnswers !== 'object') {
       const report = gradeChapterExam(this.questionsData, userData, part, chapter);
-      this.saveUserData(userData);
+      report.saved = this.saveUserData(userData);
+      if (!report.saved) this.invalidateUserDataCache(this.currentBankId);
       return report;
     }
 
     // 考场草稿隔离判分：仅计入本次模考真实作答过的题目，绝不误判历史日常记录
     const isolatedSession = { answers: {}, mistakes: {} };
+    const flaggedOnly = {};
     for (const [qid, draft] of Object.entries(examDraftAnswers)) {
-      if (draft && Array.isArray(draft.selected) && draft.selected.length > 0) {
+      if (!draft) continue;
+      if (Array.isArray(draft.selected) && draft.selected.length > 0) {
         isolatedSession.answers[qid] = {
           selected: [...draft.selected],
           time_spent: Number.isFinite(draft.time_spent) ? draft.time_spent : 0,
           is_flagged: Boolean(draft.is_flagged)
         };
+      } else if (draft.is_flagged !== undefined) {
+        flaggedOnly[qid] = Boolean(draft.is_flagged);
       }
     }
 
     const report = gradeChapterExam(this.questionsData, isolatedSession, part, chapter);
 
-    // 交卷后将本次有效作答与错题结果批量合并回本地持久化档案
+    // 交卷后将本次有效作答、标星与错题结果批量合并回本地持久化档案
+    const submitIso = new Date().toISOString();
     for (const [qid, gradedAns] of Object.entries(isolatedSession.answers)) {
       userData.answers[qid] = { ...(userData.answers[qid] || {}), ...gradedAns };
+    }
+    for (const [qid, flagVal] of Object.entries(flaggedOnly)) {
+      if (userData.answers[qid]) {
+        userData.answers[qid].is_flagged = flagVal;
+        userData.answers[qid].updated_at = submitIso;
+      } else if (flagVal) {
+        userData.answers[qid] = { selected: [], time_spent: 0, is_flagged: true, updated_at: submitIso };
+      }
     }
     for (const [qid, gradedMis] of Object.entries(isolatedSession.mistakes)) {
       const prev = userData.mistakes[qid];
@@ -538,7 +619,6 @@ export const DB = {
         last_wrong_time: gradedMis.last_wrong_time
       };
     }
-    const submitIso = new Date().toISOString();
     for (const r of report.results) {
       if (r.is_correct && userData.mistakes[r.id]) {
         userData.mistakes[r.id].mastered = true;
@@ -546,7 +626,8 @@ export const DB = {
       }
     }
 
-    this.saveUserData(userData);
+    report.saved = this.saveUserData(userData);
+    if (!report.saved) this.invalidateUserDataCache(this.currentBankId);
     return report;
   },
 
@@ -569,6 +650,7 @@ export const DB = {
       }
     }
     if (!this.saveUserData(userData)) {
+      this.invalidateUserDataCache(this.currentBankId);
       return { success: false, cleared_count: 0 };
     }
     this.addPendingChapterReset(chQIds, this.currentBankId, Date.now());
@@ -590,7 +672,10 @@ export const DB = {
         userData.mistakes[qid].mastered = false;
         userData.mistakes[qid].last_wrong_time = nowIso;
       }
-      this.saveUserData(userData);
+      if (!this.saveUserData(userData)) {
+        this.invalidateUserDataCache(this.currentBankId);
+        return { success: false, error: 'storage_write_failed' };
+      }
       return { success: true };
     }
     return { success: false, error: 'Not found' };
@@ -682,7 +767,10 @@ export const DB = {
     }
 
     this._storageWriteBlocked = false;
-    this.saveUserData(finalUserData, targetBankId);
+    if (!this.saveUserData(finalUserData, targetBankId)) {
+      this.invalidateUserDataCache(targetBankId);
+      return { success: false, error: '本地存储空间已满，导入失败' };
+    }
     return {
       success: true,
       bankId: targetBankId,

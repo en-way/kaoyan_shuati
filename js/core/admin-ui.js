@@ -101,7 +101,7 @@ export function createAdminUiMethods(getApp) {
               'Content-Type': 'application/json',
               'x-admin-secret': secret
             },
-            body: JSON.stringify({ adminSecret: secret })
+            body: JSON.stringify({})
           },
           { maxRetries: 0, timeoutMs: KY_CONFIG.SYNC.TIMEOUT_MS }
         );
@@ -179,7 +179,7 @@ export function createAdminUiMethods(getApp) {
               'Content-Type': 'application/json',
               'x-admin-secret': adminSecret
             },
-            body: JSON.stringify({ adminSecret, username })
+            body: JSON.stringify({ username })
           },
           { maxRetries: 0, timeoutMs: KY_CONFIG.SYNC.TIMEOUT_MS }
         );

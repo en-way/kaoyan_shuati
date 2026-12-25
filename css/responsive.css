@@ -104,7 +104,7 @@
 
   .subject-tabs {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
     gap: 6px;
     padding: 6px;
     margin-bottom: 16px;
@@ -117,16 +117,10 @@
   }
 
   .subject-tab {
-    grid-column: span 2;
     font-size: 12.5px;
     padding: 8px 6px;
     border-radius: var(--md-shape-md);
     transition: transform var(--dur-fast) ease, background-color var(--dur-fast) var(--md-ease-standard), color var(--dur-fast) ease;
-  }
-
-  .subject-tab:nth-of-type(4),
-  .subject-tab:nth-of-type(5) {
-    grid-column: span 3;
   }
 
   .chapters-grid {
@@ -692,12 +686,11 @@
   }
 }
 
-/* ================== TABLET TRANSITION BREAKPOINT (769px ~ 1024px) ================== */
-@media (min-width: 769px) and (max-width: 1024px) {
+/* ================== TABLET TRANSITION BREAKPOINT (769px ~ 1023px) ================== */
+@media (min-width: 769px) and (max-width: 1023px) {
   .breadcrumb,
   .brand-sub,
-  .header-center,
-  .timer-label {
+  .header-center {
     display: none !important;
   }
 
@@ -1369,15 +1362,26 @@
 /* ================== MOBILE LANDSCAPE / SHORT VIEWPORT (<= 500px height) ================== */
 @media (max-height: 500px) and (orientation: landscape) {
   .app-header {
-    height: 46px;
-    min-height: 46px;
+    height: calc(46px + env(safe-area-inset-top, 0px));
+    min-height: calc(46px + env(safe-area-inset-top, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
   .app-toast-container {
     top: calc(52px + env(safe-area-inset-top, 0px));
   }
   #viewPractice {
-    padding: 10px 14px 20px;
+    padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
   }
+}
+
+@media (max-width: 768px) and (max-height: 500px) and (orientation: landscape) {
+  #viewPractice {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
   .practice-toolbar {
     padding: 6px 12px;
     gap: 6px;

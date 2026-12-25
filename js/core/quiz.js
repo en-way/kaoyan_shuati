@@ -16,8 +16,10 @@ const FORBIDDEN_PROTO_KEYS = new Set([
   'toJSON'
 ]);
 
+const QID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
 export function isSafeQid(qid) {
-  return typeof qid === 'string' && qid.length > 0 && qid.length <= 64 && !FORBIDDEN_PROTO_KEYS.has(qid);
+  return typeof qid === 'string' && QID_RE.test(qid) && !FORBIDDEN_PROTO_KEYS.has(qid);
 }
 
 /**
@@ -97,7 +99,7 @@ export function decodeCompactAnswer(cloudArr, prevLocalRec = null) {
     is_correct: isCorr,
     is_flagged: isFlagged,
     time_spent: prevLocalRec && Number.isFinite(prevLocalRec.time_spent) ? prevLocalRec.time_spent : 0,
-    updated_at: new Date(cloudTime || Date.now()).toISOString()
+    updated_at: new Date(cloudTime > 0 ? cloudTime : 0).toISOString()
   };
 }
 
@@ -141,7 +143,7 @@ export function decodeCompactMistake(cloudArr, qid) {
     question_id: parseInt(qid, 10) || qid,
     wrong_count: wrongCnt,
     last_selected: lastSelStr ? lastSelStr.split('') : [],
-    last_wrong_time: new Date(cloudTime || Date.now()).toISOString(),
+    last_wrong_time: new Date(cloudTime > 0 ? cloudTime : 0).toISOString(),
     mastered
   };
 }

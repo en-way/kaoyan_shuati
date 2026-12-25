@@ -2,14 +2,16 @@
  * 前端统一配置模块 (ES Module + 全局 window.KY_CONFIG 双向兼容)
  */
 export const APP_VERSION = 'v38';
-export const ASSET_VERSION = `20271123_${APP_VERSION}_24`;
+export const ASSET_VERSION = `20261225_${APP_VERSION}_25`;
 export const DEFAULT_BANK_ID = '2027_1000';
+export const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
 export const STORAGE_KEYS = Object.freeze({
   // 历史 v37 默认题库键（保持向后兼容与双向镜像）
   USER_DATA: 'quiz_user_data_2027',
   TOKEN: 'kaoyan_jwt_token_2027',
   USER_INFO: 'kaoyan_user_info_2027',
+  DATA_OWNER_USER_ID: 'kaoyan_data_owner_user_id_2027',
   LAST_SYNC_TIME: 'kaoyan_last_sync_time_2027',
   LAST_UPLOAD_HASH: 'kaoyan_last_upload_hash_2027',
   IS_DIRTY: 'kaoyan_is_dirty_2027',
@@ -43,6 +45,7 @@ export const KY_CONFIG = Object.freeze({
   APP_VERSION,
   ASSET_VERSION,
   DEFAULT_BANK_ID,
+  BANK_CACHE_NAME,
   SYNC: Object.freeze({
     TIMEOUT_MS: 20000,                          // 单次请求超时
     MAX_RETRIES: 2,                             // 最大重试次数

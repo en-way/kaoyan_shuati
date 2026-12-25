@@ -5,8 +5,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --test tests/quiz.test.js tests/store.test.js tests/sync.test.js tests/api.test.js tests/auth.test.js tests/client-sync.test.js tests/ui.test.js",
-    "dev": "npx wrangler pages dev ."
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.js",
+    "dev": "node scripts/build.mjs && npx wrangler pages dev dist"
   },
   "license": "MIT"
 }

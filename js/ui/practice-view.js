@@ -211,34 +211,7 @@ export const practiceViewMethods = {
     }
 
     this.state.isFlagged = !!q.is_flagged;
-    const flagBtn = document.getElementById('pFlagBtn');
-    const flagIcon = document.getElementById('flagIcon');
-    const mFlagBtn = document.getElementById('mFlagBtn');
-    const mFlagIcon = document.getElementById('mFlagIcon');
-    const flagIconMarkup = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 16 });
-    if (this.state.isFlagged) {
-      if (flagBtn) {
-        flagBtn.classList.add('active');
-        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'true');
-      }
-      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
-      if (mFlagBtn) {
-        mFlagBtn.classList.add('active');
-        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'true');
-      }
-      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
-    } else {
-      if (flagBtn) {
-        flagBtn.classList.remove('active');
-        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'false');
-      }
-      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
-      if (mFlagBtn) {
-        mFlagBtn.classList.remove('active');
-        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'false');
-      }
-      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
-    }
+    this._syncFlagButtons(this.state.isFlagged);
 
     const mProgress = document.getElementById('mCardProgress');
     if (mProgress) {
@@ -507,6 +480,28 @@ export const practiceViewMethods = {
     this.submitAnswerNow(true);
   },
 
+  _syncFlagButtons(isFlagged) {
+    const flagBtn = document.getElementById('pFlagBtn');
+    const flagIcon = document.getElementById('flagIcon');
+    const mFlagBtn = document.getElementById('mFlagBtn');
+    const mFlagIcon = document.getElementById('mFlagIcon');
+    const sideFlagIcon = document.getElementById('sideFlagIcon');
+    const flagIconMarkup = icon(isFlagged ? 'star' : 'star_outline', { size: 16 });
+    const pressedVal = isFlagged ? 'true' : 'false';
+
+    if (flagBtn) {
+      flagBtn.classList.toggle('active', Boolean(isFlagged));
+      if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', pressedVal);
+    }
+    if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
+    if (mFlagBtn) {
+      mFlagBtn.classList.toggle('active', Boolean(isFlagged));
+      if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', pressedVal);
+    }
+    if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
+    if (sideFlagIcon) sideFlagIcon.innerHTML = icon(isFlagged ? 'star' : 'star_outline', { size: 15 });
+  },
+
   submitAnswerNow(evalNow = true) {
     const q = this.getCurrentQuestion();
     if (!q) return;
@@ -518,6 +513,12 @@ export const practiceViewMethods = {
       this.state.isFlagged,
       evalNow
     );
+    if (!res || !res.success) {
+      if (typeof this.showToast === 'function') {
+        this.showToast('⚠️ 答题记录保存失败，请检查本地存储空间', 'warning', 4000);
+      }
+      return;
+    }
 
     if (evalNow) {
       this.state.isEvaluated = true;
@@ -664,48 +665,34 @@ export const practiceViewMethods = {
     const q = this.getCurrentQuestion();
     if (!q) return;
 
-    this.state.isFlagged = !this.state.isFlagged;
-    q.is_flagged = this.state.isFlagged;
-    DB.toggleFlag(q.id);
-    if (this.state.practiceMode === 'exam' && this.state.examDraftAnswers && this.state.examDraftAnswers[q.id]) {
-      this.state.examDraftAnswers[q.id].is_flagged = this.state.isFlagged;
-    }
-
-    const flagBtn = document.getElementById('pFlagBtn');
-    const flagIcon = document.getElementById('flagIcon');
-    const mFlagBtn = document.getElementById('mFlagBtn');
-    const mFlagIcon = document.getElementById('mFlagIcon');
-    const flagIconMarkup = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 16 });
-    if (this.state.isFlagged) {
-      if (flagBtn) {
-        flagBtn.classList.add('active');
-        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'true');
+    const nextFlag = !this.state.isFlagged;
+    if (this.state.practiceMode === 'exam') {
+      // 考场草稿隔离：模考中标星暂存 draft，交卷时统一落库
+      if (!this.state.examDraftAnswers) this.state.examDraftAnswers = {};
+      if (!this.state.examDraftAnswers[q.id]) {
+        this.state.examDraftAnswers[q.id] = { selected: [], time_spent: this.state.questionSeconds || 0, is_flagged: nextFlag };
+      } else {
+        this.state.examDraftAnswers[q.id].is_flagged = nextFlag;
       }
-      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
-      if (mFlagBtn) {
-        mFlagBtn.classList.add('active');
-        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'true');
-      }
-      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
+      this.state.isFlagged = nextFlag;
+      q.is_flagged = nextFlag;
     } else {
-      if (flagBtn) {
-        flagBtn.classList.remove('active');
-        if (typeof flagBtn.setAttribute === 'function') flagBtn.setAttribute('aria-pressed', 'false');
+      const savedFlag = DB.toggleFlag(q.id);
+      if (typeof DB.wasLastSaveOk === 'function' && !DB.wasLastSaveOk()) {
+        if (typeof this.showToast === 'function') {
+          this.showToast('⚠️ 标星状态保存失败，请检查本地存储空间', 'warning', 3500);
+        }
+        return;
       }
-      if (flagIcon) flagIcon.innerHTML = flagIconMarkup;
-      if (mFlagBtn) {
-        mFlagBtn.classList.remove('active');
-        if (typeof mFlagBtn.setAttribute === 'function') mFlagBtn.setAttribute('aria-pressed', 'false');
-      }
-      if (mFlagIcon) mFlagIcon.innerHTML = flagIconMarkup;
+      this.state.isFlagged = Boolean(savedFlag);
+      q.is_flagged = Boolean(savedFlag);
     }
 
-    const sideFlagIcon = document.getElementById('sideFlagIcon');
-    if (sideFlagIcon) sideFlagIcon.innerHTML = icon(this.state.isFlagged ? 'star' : 'star_outline', { size: 15 });
+    this._syncFlagButtons(this.state.isFlagged);
 
-    triggerOneShotClass(flagIcon, 'flag-icon-pop', 280);
-    triggerOneShotClass(mFlagIcon, 'flag-icon-pop', 280);
-    triggerOneShotClass(sideFlagIcon, 'flag-icon-pop', 280);
+    triggerOneShotClass(document.getElementById('flagIcon'), 'flag-icon-pop', 280);
+    triggerOneShotClass(document.getElementById('mFlagIcon'), 'flag-icon-pop', 280);
+    triggerOneShotClass(document.getElementById('sideFlagIcon'), 'flag-icon-pop', 280);
 
     this.updateDrawerIfOpen();
   },
@@ -727,6 +714,9 @@ export const practiceViewMethods = {
     }
 
     const data = DB.submitExam(this.state.currentPart, this.state.currentChapter, this.state.examDraftAnswers);
+    if (data && data.saved === false && typeof this.showToast === 'function') {
+      this.showToast('⚠️ 交卷记录写入本地存储失败，请导出或检查存储空间', 'warning', 4500);
+    }
     const resultByQid = new Map((data.results || []).map(r => [r.id, r]));
     const latestAnswers = (DB.getUserData && DB.getUserData().answers) ? DB.getUserData().answers : {};
     this.state.lastExamSnapshot = {
@@ -737,16 +727,18 @@ export const practiceViewMethods = {
         const draft = this.state.examDraftAnswers[qItem.id];
         const liveAns = latestAnswers[qItem.id];
         const rawQ = (DB.questionsMap && DB.questionsMap[qItem.id]) ? DB.questionsMap[qItem.id] : qItem;
+        const wasAnswered = Boolean(r && r.user_ans && r.user_ans !== '未作答');
         return {
           ...rawQ,
           ...qItem,
+          tag: rawQ.tag || '',
           answer: rawQ.answer || (r ? r.standard_ans : ''),
           source: rawQ.source || '',
           analysis: rawQ.analysis || '',
           tips: rawQ.tips || '',
           user_selected: draft ? [...draft.selected] : [],
           user_time: draft ? (draft.time_spent || 0) : (qItem.user_time || 0),
-          is_correct: r ? Boolean(r.is_correct) : false,
+          is_correct: wasAnswered ? Boolean(r.is_correct) : null,
           is_flagged: Boolean(draft ? draft.is_flagged : (liveAns ? liveAns.is_flagged : qItem.is_flagged)),
           exam_user_ans_text: r ? r.user_ans : '未作答'
         };
@@ -880,7 +872,7 @@ export const practiceViewMethods = {
 
   updateDrawerIfOpen() {
     const drawer = document.getElementById('questionDrawer');
-    if (drawer && drawer.classList.contains('is-open')) {
+    if (drawer && drawer.classList.contains('is-open') && !drawer.classList.contains('is-closing')) {
       const drawerContainer = document.getElementById('drawerGridContainer');
       if (drawerContainer) {
         drawerContainer.innerHTML = this.generatePaletteGridHtml();

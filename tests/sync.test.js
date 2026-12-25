@@ -309,7 +309,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
   });
 
   it('超过 MAX_SYNC_BODY_BYTES 请求体大小限制时应返回 413 拦截', async () => {
-    const hugeString = 'x'.repeat(600 * 1024); // 600KB > 512KB limit
+    const hugeString = 'x'.repeat(300 * 1024); // 300KB > 256KB limit
     const hugeReq = new Request('https://kaoyan.test/api/progress/sync', {
       method: 'POST',
       headers: {
@@ -332,6 +332,11 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
         const s = sql.replace(/\s+/g, ' ').trim();
         return {
           sql: s,
+          async first() {
+            if (s.includes('user_id NOT IN')) return { cnt: 0 };
+            if (s.includes('COUNT(*)')) return { cnt: 2 };
+            return null;
+          },
           async all() {
             if (s.includes('PRAGMA table_info(user_progress)')) {
               return {
@@ -375,6 +380,11 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
         const s = sql.replace(/\s+/g, ' ').trim();
         return {
           sql: s,
+          async first() {
+            if (s.includes('user_id NOT IN')) return { cnt: 0 };
+            if (s.includes('COUNT(*)')) return { cnt: 1 };
+            return null;
+          },
           async all() {
             if (s.includes('PRAGMA table_info(user_progress)')) {
               pragmaCallCount++;
@@ -389,14 +399,16 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
           }
         };
       },
-      async batch() {
+      async batch(stmts) {
         batchCallCount++;
         await new Promise(r => setTimeout(r, 15));
         if (shouldFailFirstBatch) {
           shouldFailFirstBatch = false;
           throw new Error('Transient D1 lock timeout');
         }
-        hasBankIdColumn = true;
+        if (stmts.some(st => st.sql.includes('RENAME TO user_progress'))) {
+          hasBankIdColumn = true;
+        }
       }
     };
 
@@ -413,7 +425,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
     assert.equal(batchCallCount, 1);
     assert.equal(hasBankIdColumn, false);
 
-    // 2. 因为第一波失败未置 _schemaVerified = true，第二波 5 个并发请求应自动重试并同样只执行 1 次迁移批次
+    // 2. 因为第一波失败未置 _schemaVerified = true，第二波 5 个并发请求应自动重试并同样按顺序完成校验与重命名
     await Promise.all([
       ensureMultiBankSchema(concurrentD1),
       ensureMultiBankSchema(concurrentD1),
@@ -422,7 +434,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       ensureMultiBankSchema(concurrentD1)
     ]);
     assert.equal(pragmaCallCount, 2);
-    assert.equal(batchCallCount, 2);
+    assert.equal(batchCallCount, 3);
     assert.equal(hasBankIdColumn, true);
 
     // 3. 迁移成功后，后续并发调用 0 开销直接返回
@@ -431,7 +443,7 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       ensureMultiBankSchema(concurrentD1)
     ]);
     assert.equal(pragmaCallCount, 2);
-    assert.equal(batchCallCount, 2);
+    assert.equal(batchCallCount, 3);
   });
 
   it('改密后已吊销的旧 JWT 请求 GET / POST /api/progress/sync 均应返回 401 TOKEN_REVOKED', async () => {

@@ -7,6 +7,10 @@ import { isMotionReduced } from './motion.js';
 export const practiceControlMethods = {
   // ================== TIMERS ==================
   startSessionTimer() {
+    if (this.state.sessionTimerTimer) {
+      clearInterval(this.state.sessionTimerTimer);
+      this.state.sessionTimerTimer = null;
+    }
     this.state.sessionTimerTimer = setInterval(() => {
       this.state.sessionSeconds++;
       const h = Math.floor(this.state.sessionSeconds / 3600);
@@ -55,7 +59,8 @@ export const practiceControlMethods = {
   // ================== TOUCH GESTURES (MOBILE 120Hz PHYSICS SWIPE) ==================
   bindTouchGestures() {
     const card = document.getElementById('questionCard');
-    if (!card) return;
+    if (!card || card._touchGesturesBound) return;
+    card._touchGesturesBound = true;
 
     let touchStartX = 0;
     let touchStartY = 0;
@@ -225,6 +230,9 @@ export const practiceControlMethods = {
 
   // ================== GLOBAL KEYBOARD SHORTCUTS ==================
   bindGlobalKeys() {
+    if (this._globalKeysBound) return;
+    this._globalKeysBound = true;
+    const isActuallyOpen = (el) => el && el.classList.contains('is-open') && !el.classList.contains('is-closing');
     window.addEventListener('keydown', (e) => {
       if (!e.key || e.ctrlKey || e.metaKey || e.altKey) {
         return;
@@ -236,7 +244,7 @@ export const practiceControlMethods = {
           if (this.auth && typeof this.auth.closeUserMenu === 'function') this.auth.closeUserMenu();
           this.closeAllModals();
         } else if (e.key === 'Tab') {
-          const activeDialog = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).find(el => el.classList.contains('is-open'));
+          const activeDialog = Array.from(document.querySelectorAll('.modal-backdrop, .drawer-backdrop')).find(isActuallyOpen);
           if (activeDialog && typeof this._trapFocusInActiveDialog === 'function') {
             this._trapFocusInActiveDialog(e, activeDialog);
           }
@@ -247,7 +255,7 @@ export const practiceControlMethods = {
       if (e.key === 'Escape') {
         if (this.auth && typeof this.auth.closeUserMenu === 'function') this.auth.closeUserMenu();
         const examReport = document.getElementById('examReportModal');
-        if (examReport && examReport.classList.contains('is-open')) {
+        if (examReport && isActuallyOpen(examReport)) {
           this.closeExamReportModal();
         } else {
           this.closeAllModals();
@@ -255,7 +263,7 @@ export const practiceControlMethods = {
         return;
       }
 
-      const activeModal = Array.from(document.querySelectorAll('.modal-backdrop')).find(el => el.classList.contains('is-open'));
+      const activeModal = Array.from(document.querySelectorAll('.modal-backdrop')).find(isActuallyOpen);
       if (activeModal) {
         if (e.key === 'Tab' && typeof this._trapFocusInActiveDialog === 'function') {
           this._trapFocusInActiveDialog(e, activeModal);
@@ -264,7 +272,7 @@ export const practiceControlMethods = {
       }
 
       const key = e.key.toUpperCase();
-      const activeDrawer = Array.from(document.querySelectorAll('.drawer-backdrop')).find(el => el.classList.contains('is-open'));
+      const activeDrawer = Array.from(document.querySelectorAll('.drawer-backdrop')).find(isActuallyOpen);
       if (activeDrawer) {
         if (key === 'M') {
           e.preventDefault();
@@ -300,7 +308,7 @@ export const practiceControlMethods = {
           return;
         }
 
-        if (key === 'M' || e.key === 'Tab') {
+        if (key === 'M') {
           e.preventDefault();
           this.openDrawer();
           return;

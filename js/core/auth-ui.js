@@ -7,6 +7,14 @@ import { DB } from '../state/store.js';
 import { syncSlidingPill, isMotionReduced } from '../ui/motion.js';
 import { icon } from '../ui/icons.js';
 
+function safeStorageGet(key) {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function safeStorageSet(key, val) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(key, String(val));
@@ -313,11 +321,13 @@ export function createAuthUiMethods(getApp) {
           throw new Error(parsed.error || data.error || '登录失败，请检查账号密码');
         }
 
+        const prevOwnerId = safeStorageGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID);
+        const isDifferentUser = Boolean(prevOwnerId && prevOwnerId !== data.user.id);
+
         this.setSession(data.token, data.user);
         this.closeAuthModal();
 
-        // 先清除旧账号各题库同步元信息与非当前题库进度，但不提前抹除当前题库本地进度；
-        // 等云端明确拉取成功后，再原子覆盖当前本地缓存。
+        // 先清除旧账号各题库同步元信息与非当前题库进度；若明确检测到跨账号切换则暂不放任旧记录混入新账号
         this.purgeBankSyncMeta({ clearActiveProgress: false, clearOtherBanksProgress: true });
         this.lastSyncTime = null;
         this.isDirty = false;
@@ -326,10 +336,29 @@ export function createAuthUiMethods(getApp) {
 
         let downloadOk = false;
         try {
-          await this.downloadFromCloud(true, { forceFull: true, throwOnError: true });
+          await this.downloadFromCloud(true, { forceFull: true, throwOnError: true, allowOverwriteDirty: !isDifferentUser });
           downloadOk = true;
         } catch (syncErr) {
-          console.warn('[Login] Initial cloud hydration failed, preserving local data:', syncErr);
+          console.warn('[Login] Initial cloud hydration failed:', syncErr);
+        }
+
+        if (downloadOk) {
+          safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+        } else if (isDifferentUser) {
+          const shouldClear = await App.showConfirm({
+            title: '检测到切换账号',
+            message: '当前网络暂时无法拉取新账号云端进度，而本机保留了上一个账号的答题缓存。\n\n为防止数据串号合并，建议清空上一账号的本地缓存并等待联网后重新同步。',
+            confirmText: '清空旧缓存并切换',
+            cancelText: '暂不上传保持本地',
+            danger: true
+          });
+          if (shouldClear) {
+            this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
+            DB.setFromCloud({ answers: {}, mistakes: {}, version: 1, updatedAt: 0 });
+            safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+          } else {
+            this._crossAccountBlocked = true;
+          }
         }
 
         this.renderAuthUI();
@@ -341,7 +370,7 @@ export function createAuthUiMethods(getApp) {
         if (downloadOk) {
           App.showToast(`👋 欢迎回来，${data.user.nickname || data.user.username}！已载入您的云端学习进度`, 'success', 3600);
         } else {
-          App.showToast(`👋 登录成功，但暂时无法拉取云端进度，已保留本机记录，可稍后点击同步`, 'warning', 4500);
+          App.showToast(`👋 登录成功，但暂时无法拉取云端进度，请联网后点击同步`, 'warning', 4500);
         }
       } catch (err) {
         this.showNotice(err.message, 'error');
@@ -389,9 +418,11 @@ export function createAuthUiMethods(getApp) {
         this.closeAuthModal();
 
         this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
+        this._crossAccountBlocked = false;
         const keys = this.getActiveSyncKeys();
         const serverTs = Number.isFinite(data.updatedAt) && data.updatedAt > 0 ? data.updatedAt : Date.now();
         DB.setFromCloud({ answers: {}, mistakes: {}, version: 1, updatedAt: serverTs });
+        safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
         this.lastSyncTime = serverTs;
         safeStorageSet(keys.LAST_SYNC_TIME, this.lastSyncTime);
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());
@@ -447,6 +478,9 @@ export function createAuthUiMethods(getApp) {
           throw new Error(parsed.error || data.error || '重置密码失败');
         }
 
+        const prevOwnerId = safeStorageGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID);
+        const isDifferentUser = Boolean(prevOwnerId && prevOwnerId !== data.user.id);
+
         this.setSession(data.token, data.user);
         this.closeAuthModal();
 
@@ -458,10 +492,17 @@ export function createAuthUiMethods(getApp) {
 
         let downloadOk = false;
         try {
-          await this.downloadFromCloud(true, { forceFull: true, throwOnError: true });
+          await this.downloadFromCloud(true, { forceFull: true, throwOnError: true, allowOverwriteDirty: !isDifferentUser });
           downloadOk = true;
         } catch (syncErr) {
-          console.warn('[ResetPassword] Initial cloud hydration failed, preserving local data:', syncErr);
+          console.warn('[ResetPassword] Initial cloud hydration failed:', syncErr);
+        }
+
+        if (downloadOk) {
+          safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+          this._crossAccountBlocked = false;
+        } else if (isDifferentUser) {
+          this._crossAccountBlocked = true;
         }
 
         this.renderAuthUI();
@@ -473,7 +514,7 @@ export function createAuthUiMethods(getApp) {
         if (downloadOk) {
           App.showToast('✅ 密码重置成功！已自动登录并载入云端学习记录', 'success', 3600);
         } else {
-          App.showToast('✅ 密码重置成功，但暂时无法拉取云端进度，已保留本机记录', 'warning', 4500);
+          App.showToast('✅ 密码重置成功，但暂时无法拉取云端进度，请联网后同步', 'warning', 4500);
         }
       } catch (err) {
         this.showNotice(err.message, 'error');

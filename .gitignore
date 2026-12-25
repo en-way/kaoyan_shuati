@@ -13,11 +13,24 @@ Thumbs.db
 .dev.vars
 .dev.vars.*
 .wrangler/
+.env
+.env.*
+*.pem
+*.key
+wrangler.toml
+
+# Build output
+dist/
 
 # Temp & Backup data
 *.tmp
 *.bak
+*.log
+*.sql
 *.sql.bak
+backup_*.sql
+!functions/schema.sql
+!functions/migrations/*.sql
 data/*.tmp
 
 # Node
@@ -28,7 +41,3 @@ package-lock.json
 *.docx
 *.doc
 *.pdf
-
-# Note: If open-sourcing the repository and binding D1 via Cloudflare Dashboard UI,
-# you may untrack wrangler.toml (`git rm --cached wrangler.toml`) and uncomment below:
-# wrangler.toml

@@ -1,21 +1,50 @@
+import { getAuthUser, isTokenRevoked } from '../../utils/auth.js';
+import { jsonResponse, errorResponse, readJsonBody, handleError, HttpError, ErrorCode } from '../../utils/http.js';
 import {
-  getAuthUser,
-  isTokenRevoked,
-  jsonResponse,
-  errorResponse
-} from '../../utils/auth.js';
-import { readJsonBody, handleError, HttpError, ErrorCode } from '../../utils/http.js';
-import { MAX_SYNC_BODY_BYTES, MAX_FUTURE_CLOCK_SKEW_MS } from '../../utils/constants.js';
+  MAX_SYNC_BODY_BYTES,
+  MAX_FUTURE_CLOCK_SKEW_MS,
+  MAX_RESET_QIDS,
+  MAX_SYNC_ENTRIES,
+  MAX_CHOICE_LENGTH,
+  MAX_MISTAKE_COUNT
+} from '../../utils/constants.js';
 import { resolveBankId, isSafeQid } from '../../utils/validate.js';
 import { ensureMultiBankSchema } from '../../utils/db-migrate.js';
 
 function clampItemTime(ts, now = Date.now()) {
-  if (!Number.isFinite(ts) || ts < 0) return 0;
-  return Math.min(ts, now + MAX_FUTURE_CLOCK_SKEW_MS);
+  if (!Number.isFinite(ts) || ts <= 0) return 0;
+  return Math.min(Math.floor(ts), now + MAX_FUTURE_CLOCK_SKEW_MS);
+}
+
+function normalizeChoice(raw) {
+  let str = '';
+  if (Array.isArray(raw)) {
+    str = raw.join('');
+  } else if (typeof raw === 'string') {
+    str = raw;
+  } else {
+    return '';
+  }
+  const letters = str.toUpperCase().replace(/[^A-Z]/g, '').slice(0, MAX_CHOICE_LENGTH);
+  if (!letters) return '';
+  return [...new Set(letters.split(''))].sort().join('');
+}
+
+function safeParseObject(raw) {
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch (_) {}
+  return {};
 }
 
 export async function onRequestOptions() {
-  return jsonResponse({}, 200);
+  return new Response(null, {
+    status: 204,
+    headers: { Allow: 'GET, POST, OPTIONS', 'Cache-Control': 'no-store' }
+  });
 }
 
 // 辅助：从作答条目中提取时间戳（兼容紧凑数组 [choice, isCorrect, time, isFlagged] 与对象格式）
@@ -35,37 +64,40 @@ export function getItemTime(item, now = Date.now()) {
 export function toCompactAnswer(item, now = Date.now()) {
   if (!item || typeof item !== 'object') return null;
   if (Array.isArray(item)) {
-    const choice = typeof item[0] === 'string' ? item[0] : '';
+    const choice = normalizeChoice(item[0]);
     const isCorr = item[1] === 1 ? 1 : (item[1] === 0 ? 0 : -1);
-    const time = clampItemTime(Number.isFinite(item[2]) ? item[2] : now, now);
+    const time = clampItemTime(Number.isFinite(item[2]) ? item[2] : 0, now);
     const isFlagged = item[3] ? 1 : 0;
     return [choice, isCorr, time, isFlagged];
   }
-  const choice = Array.isArray(item.choice) ? item.choice.join('') : (Array.isArray(item.selected) ? item.selected.join('') : (item.choice || item.selected || ''));
+  const choice = normalizeChoice(item.choice !== undefined ? item.choice : item.selected);
   const isCorr = (item.is_correct === true || item.correct === true) ? 1 : ((item.is_correct === false || item.correct === false) ? 0 : -1);
-  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.updated_at && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : now));
+  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.updated_at && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
   const time = clampItemTime(rawTime, now);
   const isFlagged = (item.is_flagged || item.flagged) ? 1 : 0;
-  return [typeof choice === 'string' ? choice : '', isCorr, time, isFlagged];
+  return [choice, isCorr, time, isFlagged];
 }
 
 // 辅助：标准化为紧凑错题格式 [count, lastChoice, time, mastered (1|0)]
 export function toCompactMistake(item, now = Date.now()) {
   if (!item || typeof item !== 'object') return null;
   if (Array.isArray(item)) {
+    const rawCount = Number.isFinite(item[0]) && item[0] > 0 ? Math.floor(item[0]) : 1;
     return [
-      Number.isFinite(item[0]) && item[0] > 0 ? item[0] : 1,
-      typeof item[1] === 'string' ? item[1] : '',
+      Math.min(Math.max(1, rawCount), MAX_MISTAKE_COUNT),
+      normalizeChoice(item[1]),
       clampItemTime(Number.isFinite(item[2]) ? item[2] : 0, now),
       item[3] ? 1 : 0
     ];
   }
-  const count = Number.isFinite(item.count) && item.count > 0 ? item.count : (Number.isFinite(item.wrong_count) && item.wrong_count > 0 ? item.wrong_count : 1);
-  const lastChoice = item.lastChoice || (Array.isArray(item.last_selected) ? item.last_selected.join('') : (item.last_selected || ''));
-  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : now));
+  const rawCount = Number.isFinite(item.count) && item.count > 0
+    ? Math.floor(item.count)
+    : (Number.isFinite(item.wrong_count) && item.wrong_count > 0 ? Math.floor(item.wrong_count) : 1);
+  const lastChoice = normalizeChoice(item.lastChoice !== undefined ? item.lastChoice : item.last_selected);
+  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
   const time = clampItemTime(rawTime, now);
   const mastered = item.mastered ? 1 : 0;
-  return [count, typeof lastChoice === 'string' ? lastChoice : '', time, mastered];
+  return [Math.min(Math.max(1, rawCount), MAX_MISTAKE_COUNT), lastChoice, time, mastered];
 }
 
 // GET: 拉取指定题库 (bankId，默认 '2027_1000') 的云端最新刷题进度
@@ -85,8 +117,8 @@ export async function onRequestGet(context) {
     await ensureMultiBankSchema(env.DB);
     const url = new URL(request.url);
     const bankId = resolveBankId(url.searchParams.get('bankId'));
-    const clientTimeParam = url.searchParams.get('clientTime');
-    const clientTime = clientTimeParam ? parseInt(clientTimeParam, 10) : 0;
+    const clientTimeParam = (url.searchParams.get('clientTime') || '').trim();
+    const clientTime = /^\d+$/.test(clientTimeParam) ? parseInt(clientTimeParam, 10) : 0;
 
     // 单次 LEFT JOIN 合并查询：同时检查用户存在性、Token 吊销状态与该题库进度
     const row = await env.DB.prepare(`
@@ -97,11 +129,7 @@ export async function onRequestGet(context) {
     `).bind(bankId, authUser.id).first();
 
     if (!row || !row.uid) {
-      return jsonResponse({
-        success: false,
-        code: 'USER_DELETED',
-        error: '账号在云端已被删除'
-      }, 404);
+      return errorResponse('账号在云端已被删除', 404, ErrorCode.USER_DELETED);
     }
 
     if (isTokenRevoked(authUser, row.user_updated_at, row.user_token_version)) {
@@ -135,11 +163,8 @@ export async function onRequestGet(context) {
       });
     }
 
-    let answers = {};
-    let mistakes = {};
-
-    try { answers = JSON.parse(row.answers_data || '{}'); } catch (e) {}
-    try { mistakes = JSON.parse(row.mistakes_data || '{}'); } catch (e) {}
+    const answers = safeParseObject(row.answers_data);
+    const mistakes = safeParseObject(row.mistakes_data);
 
     return jsonResponse({
       success: true,
@@ -154,7 +179,7 @@ export async function onRequestGet(context) {
   }
 }
 
-// POST: 多题库云端进度同步（支持单题时间戳智能合并、显式 overwrite 快照覆盖、局部章节 resetQids、version 乐观锁 409 检测）
+// POST: 多题库云端进度同步（支持单题时间戳智能合并、显式 overwrite 快照覆盖、局部章节 resetMap / resetQids、version 乐观锁 409 检测）
 export async function onRequestPost(context) {
   const { request, env } = context;
 
@@ -179,7 +204,8 @@ export async function onRequestPost(context) {
       mistakes: localMistakes,
       overwrite = false,
       resetQids = null,
-      resetAt = 0
+      resetAt = 0,
+      resetMap = null
     } = body || {};
 
     const expectedVersionRaw = body && (body.expectedVersion !== undefined ? body.expectedVersion : body.version);
@@ -191,7 +217,7 @@ export async function onRequestPost(context) {
         throw new HttpError(400, '无效的版本号 expectedVersion', ErrorCode.BAD_REQUEST);
       }
       expectedVersion = parseInt(trimmedVer, 10);
-      if (!Number.isFinite(expectedVersion) || expectedVersion <= 0) {
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion <= 0) {
         throw new HttpError(400, '无效的版本号 expectedVersion', ErrorCode.BAD_REQUEST);
       }
     }
@@ -205,11 +231,7 @@ export async function onRequestPost(context) {
     `).bind(bankId, authUser.id).first();
 
     if (!existing || !existing.uid) {
-      return jsonResponse({
-        success: false,
-        code: 'USER_DELETED',
-        error: '账号在云端已被删除'
-      }, 404);
+      return errorResponse('账号在云端已被删除', 404, ErrorCode.USER_DELETED);
     }
 
     if (isTokenRevoked(authUser, existing.user_updated_at, existing.user_token_version)) {
@@ -219,20 +241,17 @@ export async function onRequestPost(context) {
     const hasCloudRow =
       (existing.updated_at !== null && existing.updated_at !== undefined) ||
       (existing.version !== null && existing.version !== undefined);
+    const cloudVersionRaw = existing.version;
     const cloudVersion = hasCloudRow && Number.isFinite(existing.version) && existing.version > 0 ? existing.version : 1;
 
-    let cloudAnswers = {};
-    let cloudMistakes = {};
-    if (hasCloudRow) {
-      try { cloudAnswers = JSON.parse(existing.answers_data || '{}'); } catch (e) {}
-      try { cloudMistakes = JSON.parse(existing.mistakes_data || '{}'); } catch (e) {}
-    }
+    const cloudAnswers = hasCloudRow ? safeParseObject(existing.answers_data) : {};
+    const cloudMistakes = hasCloudRow ? safeParseObject(existing.mistakes_data) : {};
 
     // 乐观锁冲突检测：当客户端显式携带 expectedVersion / version 且与云端已有版本不一致时，返回 409 Conflict
     if (hasExpectedVersion && hasCloudRow && expectedVersion !== cloudVersion) {
       return jsonResponse({
         success: false,
-        code: 'VERSION_CONFLICT',
+        code: ErrorCode.VERSION_CONFLICT,
         error: '云端进度已在其他设备更新，请合并后重试',
         bankId,
         version: cloudVersion,
@@ -244,10 +263,14 @@ export async function onRequestPost(context) {
 
     const now = Date.now();
 
-    // 规范化客户端上传的 answers 与 mistakes
+    // 规范化客户端上传的 answers 与 mistakes（限制最大键数防 CPU/存储放大）
     const sanitizedLocalAnswers = {};
     if (localAnswers && typeof localAnswers === 'object' && !Array.isArray(localAnswers)) {
-      for (const [qid, item] of Object.entries(localAnswers)) {
+      const entries = Object.entries(localAnswers);
+      if (entries.length > MAX_SYNC_ENTRIES) {
+        throw new HttpError(400, `答题记录条数超出上限 (${MAX_SYNC_ENTRIES})`, ErrorCode.BAD_REQUEST);
+      }
+      for (const [qid, item] of entries) {
         if (!isSafeQid(qid)) continue;
         const compact = toCompactAnswer(item, now);
         if (compact) sanitizedLocalAnswers[qid] = compact;
@@ -256,7 +279,11 @@ export async function onRequestPost(context) {
 
     const sanitizedLocalMistakes = {};
     if (localMistakes && typeof localMistakes === 'object' && !Array.isArray(localMistakes)) {
-      for (const [qid, item] of Object.entries(localMistakes)) {
+      const entries = Object.entries(localMistakes);
+      if (entries.length > MAX_SYNC_ENTRIES) {
+        throw new HttpError(400, `错题记录条数超出上限 (${MAX_SYNC_ENTRIES})`, ErrorCode.BAD_REQUEST);
+      }
+      for (const [qid, item] of entries) {
         if (!isSafeQid(qid)) continue;
         const compact = toCompactMistake(item, now);
         if (compact) sanitizedLocalMistakes[qid] = compact;
@@ -296,17 +323,36 @@ export async function onRequestPost(context) {
         }
       }
 
-      // 局部章节重置标记：仅删除指定章节中被重置且早于 resetAt 的题目记录，不影响他端其他章节
-      if (Array.isArray(resetQids) && resetQids.length > 0) {
-        const clampedResetAt = clampItemTime(Number.isFinite(resetAt) && resetAt > 0 ? resetAt : now, now);
-        for (const rawQid of resetQids.slice(0, 500)) {
-          if (!isSafeQid(rawQid)) continue;
-          if (finalAnswers[rawQid] && getItemTime(finalAnswers[rawQid], now) <= clampedResetAt) {
-            delete finalAnswers[rawQid];
+      // 局部章节重置标记：优先使用逐题 resetMap ({ qid: resetAt })，兼容旧版 resetQids + resetAt
+      const effectiveResets = [];
+      if (resetMap && typeof resetMap === 'object' && !Array.isArray(resetMap)) {
+        const resetEntries = Object.entries(resetMap);
+        if (resetEntries.length > MAX_RESET_QIDS) {
+          throw new HttpError(400, `单次重置题目数量超出上限 (${MAX_RESET_QIDS})`, ErrorCode.BAD_REQUEST);
+        }
+        for (const [rawQid, ts] of resetEntries) {
+          if (!isSafeQid(rawQid) || !Number.isFinite(ts) || ts <= 0) continue;
+          effectiveResets.push([rawQid, clampItemTime(ts, now)]);
+        }
+      } else if (Array.isArray(resetQids) && resetQids.length > 0) {
+        if (resetQids.length > MAX_RESET_QIDS) {
+          throw new HttpError(400, `单次重置题目数量超出上限 (${MAX_RESET_QIDS})`, ErrorCode.BAD_REQUEST);
+        }
+        if (Number.isFinite(resetAt) && resetAt > 0) {
+          const clampedResetAt = clampItemTime(resetAt, now);
+          for (const rawQid of resetQids) {
+            if (!isSafeQid(rawQid)) continue;
+            effectiveResets.push([rawQid, clampedResetAt]);
           }
-          if (finalMistakes[rawQid] && getItemTime(finalMistakes[rawQid], now) <= clampedResetAt) {
-            delete finalMistakes[rawQid];
-          }
+        }
+      }
+
+      for (const [qid, ts] of effectiveResets) {
+        if (finalAnswers[qid] && getItemTime(finalAnswers[qid], now) <= ts) {
+          delete finalAnswers[qid];
+        }
+        if (finalMistakes[qid] && getItemTime(finalMistakes[qid], now) <= ts) {
+          delete finalMistakes[qid];
         }
       }
     }
@@ -330,13 +376,13 @@ export async function onRequestPost(context) {
 
     const nextVersion = hasCloudRow ? cloudVersion + 1 : 1;
 
-    // 写入 D1：原子 CAS 乐观锁更新 / 首次互斥插入，防止高并发下静默覆盖
+    // 写入 D1：原子 CAS 乐观锁更新 / 首次互斥插入（使用 IS 处理潜在 NULL version）
     const writeRes = hasCloudRow
       ? await env.DB.prepare(
           `UPDATE user_progress
            SET answers_data = ?, mistakes_data = ?, version = ?, updated_at = ?
-           WHERE user_id = ? AND bank_id = ? AND version = ?`
-        ).bind(answersJson, mistakesJson, nextVersion, now, authUser.id, bankId, cloudVersion).run()
+           WHERE user_id = ? AND bank_id = ? AND version IS ?`
+        ).bind(answersJson, mistakesJson, nextVersion, now, authUser.id, bankId, cloudVersionRaw).run()
       : await env.DB.prepare(
           `INSERT OR IGNORE INTO user_progress (user_id, bank_id, answers_data, mistakes_data, stats_data, version, updated_at)
            VALUES (?, ?, ?, ?, '{}', ?, ?)`
@@ -349,16 +395,19 @@ export async function onRequestPost(context) {
          WHERE user_id = ? AND bank_id = ?`
       ).bind(authUser.id, bankId).first();
 
-      let latestAnswers = {};
-      let latestMistakes = {};
-      if (latest) {
-        try { latestAnswers = JSON.parse(latest.answers_data || '{}'); } catch (e) {}
-        try { latestMistakes = JSON.parse(latest.mistakes_data || '{}'); } catch (e) {}
+      if (!latest) {
+        const stillExists = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(authUser.id).first();
+        if (!stillExists) {
+          return errorResponse('账号在云端已被删除', 404, ErrorCode.USER_DELETED);
+        }
       }
+
+      const latestAnswers = latest ? safeParseObject(latest.answers_data) : {};
+      const latestMistakes = latest ? safeParseObject(latest.mistakes_data) : {};
 
       return jsonResponse({
         success: false,
-        code: 'VERSION_CONFLICT',
+        code: ErrorCode.VERSION_CONFLICT,
         error: '云端进度已在其他设备更新，请合并后重试',
         bankId,
         version: latest && Number.isFinite(latest.version) && latest.version > 0 ? latest.version : cloudVersion,

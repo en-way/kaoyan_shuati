@@ -205,7 +205,6 @@
 .color-cyan { color: var(--md-primary); }
 .color-green { color: var(--md-success); }
 .color-coral { color: var(--md-error); }
-.color-amber { color: var(--md-warning); }
 .color-gray { color: var(--md-on-surface-subtle); }
 
 /* 正确率四档语义着色 (KPI 数值) */
@@ -214,10 +213,11 @@
 .stat-number.acc-mid { color: var(--md-warning); }
 .stat-number.acc-low { color: var(--md-error); }
 
-/* Subject Tabs: M3 Segmented Capsule Bar */
+/* Subject Tabs: M3 Segmented Capsule Bar (adaptive to any subject count) */
 .subject-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
   margin-bottom: 22px;
   width: 100%;

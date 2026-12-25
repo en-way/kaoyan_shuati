@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-and-validate:
     name: Zero-Dependency Unit Tests & Schema Validation
@@ -20,7 +23,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Syntax check all ES Modules & Serverless Functions (Full Recursive Scan)
+      - name: Syntax check all ES Modules, Serverless Functions & Build Scripts
         run: |
           node -e '
             const fs = require("fs");
@@ -32,51 +35,184 @@ jobs:
               for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
                 const full = path.join(dir, entry.name);
                 if (entry.isDirectory()) walk(full);
-                else if (entry.isFile() && full.endsWith(".js")) files.push(full);
+                else if (entry.isFile() && (full.endsWith(".js") || full.endsWith(".mjs"))) files.push(full);
               }
             };
-            ["js", "functions", "tests"].forEach(walk);
+            ["js", "functions", "scripts", "tests"].forEach(walk);
             for (const f of files) {
               execFileSync(process.execPath, ["--check", f], { stdio: "inherit" });
             }
-            console.log(`[Syntax Check] All ${files.length} JS files passed node --check.`);
+            console.log(`[Syntax Check] All ${files.length} JS/MJS files passed node --check.`);
           '
 
       - name: Run zero-dependency node:test suites
-        run: node --test tests/quiz.test.js tests/store.test.js tests/sync.test.js tests/api.test.js tests/auth.test.js tests/client-sync.test.js tests/ui.test.js
+        run: npm test
 
-      - name: Validate data/catalog.json & Question Bank JSON Schema
+      - name: Build dist/ & Verify Isolation + Parity
         run: |
+          node scripts/build.mjs
           node -e '
             const fs = require("fs");
             const crypto = require("crypto");
+            const forbidden = [
+              "dist/wrangler.toml",
+              "dist/wrangler.toml.example",
+              "dist/package.json",
+              "dist/tests",
+              "dist/functions",
+              "dist/scripts",
+              "dist/README.md",
+              "dist/DEPLOY_TO_CLOUDFLARE.md",
+              "dist/css/style.css",
+              "dist/js/app.js"
+            ];
+            for (const p of forbidden) {
+              if (fs.existsSync(p)) throw new Error(`Forbidden file leaked into build output: ${p}`);
+            }
+            const h1 = crypto.createHash("sha256").update(fs.readFileSync("dist/data/questions.json")).digest("hex");
+            const h2 = crypto.createHash("sha256").update(fs.readFileSync("data/banks/2027_1000.json")).digest("hex");
+            if (h1 !== h2) {
+              throw new Error(`dist/data/questions.json (${h1}) != data/banks/2027_1000.json (${h2})`);
+            }
+            console.log(`[Build & Parity OK] dist/ clean, questions.json == 2027_1000.json (${h1.slice(0, 12)})`);
+          '
+
+      - name: Validate ASSET_VERSION Parity, CSS Balance & _headers Structure
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            // 1. ASSET_VERSION 3-way parity
+            const cfg = fs.readFileSync("js/config.js", "utf8");
+            const sw = fs.readFileSync("sw.js", "utf8");
+            const html = fs.readFileSync("index.html", "utf8");
+            const cfgMaj = cfg.match(/export\s+const\s+APP_VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/)?.[1];
+            const cfgTpl = cfg.match(/export\s+const\s+ASSET_VERSION\s*=\s*`([^`]+)`/)?.[1];
+            const cfgVer = cfgTpl && cfgMaj ? cfgTpl.replace("${APP_VERSION}", cfgMaj) : null;
+            const swMaj = sw.match(/const\s+VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/)?.[1];
+            const swTpl = sw.match(/const\s+ASSET_VER\s*=\s*`([^`]+)`/)?.[1];
+            const swVer = swTpl && swMaj ? swTpl.replace("${VERSION}", swMaj) : null;
+            const htmlVers = [...html.matchAll(/(?:css\/[a-z-]+\.css|js\/main\.js)\?v=([a-zA-Z0-9_]+)/g)].map(m => m[1]);
+            if (!cfgVer || !swVer || htmlVers.length === 0) {
+              throw new Error(`Missing version markers: cfg=${cfgVer} sw=${swVer} htmlCount=${htmlVers.length}`);
+            }
+            if (cfgVer !== swVer || htmlVers.some(v => v !== cfgVer)) {
+              throw new Error(`ASSET_VERSION drift: config=${cfgVer}, sw=${swVer}, html=${[...new Set(htmlVers)].join(",")}`);
+            }
+            console.log(`[ASSET_VERSION OK] ${cfgVer} synced across config.js, sw.js, index.html (${htmlVers.length} refs)`);
+
+            // 2. CSS brace & paren balance (ignoring comments and strings)
+            const stripCss = (s) => s
+              .replace(/\/\*[\s\S]*?\*\//g, "")
+              .replace(/(["\x27])(?:\\.|(?!\1)[\s\S])*\1/g, "\"\"");
+            const cssFiles = fs.readdirSync("css").filter(f => f.endsWith(".css"));
+            for (const f of cssFiles) {
+              const body = stripCss(fs.readFileSync(path.join("css", f), "utf8"));
+              let braces = 0, parens = 0;
+              for (const ch of body) {
+                if (ch === "{") braces++;
+                else if (ch === "}") { braces--; if (braces < 0) throw new Error(`${f}: unmatched }`); }
+                else if (ch === "(") parens++;
+                else if (ch === ")") { parens--; if (parens < 0) throw new Error(`${f}: unmatched )`); }
+              }
+              if (braces !== 0 || parens !== 0) {
+                throw new Error(`${f}: unbalanced delimiters (braces=${braces}, parens=${parens})`);
+              }
+            }
+            console.log(`[CSS Balance OK] ${cssFiles.length} stylesheets balanced.`);
+
+            // 3. _headers path uniqueness & indented header structure
+            const lines = fs.readFileSync("_headers", "utf8").split(/\r?\n/);
+            const seenPaths = new Set();
+            let curPath = null;
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i];
+              if (!line.trim() || line.trim().startsWith("#")) continue;
+              if (!/^\s/.test(line)) {
+                const p = line.trim();
+                if (!p.startsWith("/")) throw new Error(`_headers:${i + 1} path must start with /: ${p}`);
+                if (seenPaths.has(p)) throw new Error(`_headers:${i + 1} duplicate path rule: ${p}`);
+                seenPaths.add(p);
+                curPath = p;
+              } else {
+                if (!curPath) throw new Error(`_headers:${i + 1} header without path rule`);
+                if (!/^\s+[A-Za-z0-9-]+:\s*.+/.test(line)) {
+                  throw new Error(`_headers:${i + 1} malformed header line: ${line}`);
+                }
+              }
+            }
+            console.log(`[_headers OK] ${seenPaths.size} unique path rules validated.`);
+          '
+
+      - name: Validate data/catalog.json & Question Bank JSON Schema (Strict)
+        run: |
+          node -e '
+            const fs = require("fs");
             const catalog = JSON.parse(fs.readFileSync("data/catalog.json", "utf8"));
             if (!catalog.defaultBankId || !Array.isArray(catalog.banks) || catalog.banks.length === 0) {
               throw new Error("Invalid data/catalog.json structure");
             }
-            const validateBank = (path) => {
-              const bank = JSON.parse(fs.readFileSync(path, "utf8"));
+            const validateBank = (filePath, expectedCatalogCount) => {
+              const bank = JSON.parse(fs.readFileSync(filePath, "utf8"));
               if (!Array.isArray(bank.questions) || bank.questions.length !== bank.total) {
-                throw new Error(`${path}: questions count (${bank.questions?.length}) != total (${bank.total})`);
+                throw new Error(`${filePath}: questions count (${bank.questions?.length}) != total (${bank.total})`);
               }
+              if (typeof expectedCatalogCount === "number" && expectedCatalogCount !== bank.total) {
+                throw new Error(`${filePath}: catalog questionCount (${expectedCatalogCount}) != bank.total (${bank.total})`);
+              }
+              const ids = new Set();
+              let singles = 0, multis = 0;
               for (const q of bank.questions) {
                 if (!q.id || !q.stem || !Array.isArray(q.options) || q.options.length !== 4 || !q.answer) {
-                  throw new Error(`${path}: invalid question schema at ${q.id}`);
+                  throw new Error(`${filePath}: invalid question schema at ${q.id}`);
+                }
+                if (ids.has(q.id)) throw new Error(`${filePath}: duplicate question id ${q.id}`);
+                ids.add(q.id);
+                if (!/^[A-D]{1,4}$/.test(q.answer)) {
+                  throw new Error(`${filePath}: invalid answer "${q.answer}" at ${q.id}`);
+                }
+                const isSingle = q.type === "单项选择题";
+                const isMulti = q.type === "多项选择题";
+                if (isSingle) {
+                  singles++;
+                  if (q.answer.length !== 1) throw new Error(`${filePath}: single-choice ${q.id} has multi answer "${q.answer}"`);
+                } else if (isMulti) {
+                  multis++;
+                  if (q.answer.length < 2) throw new Error(`${filePath}: multi-choice ${q.id} has single answer "${q.answer}"`);
+                }
+                const optKeys = q.options.map(o => o && o.key);
+                if (new Set(optKeys).size !== 4 || optKeys.some(k => !["A", "B", "C", "D"].includes(k))) {
+                  throw new Error(`${filePath}: invalid option keys at ${q.id}: ${optKeys.join(",")}`);
                 }
               }
-              console.log(`[Validated] ${path}: ${bank.total} questions OK`);
+              if (typeof bank.single_count === "number" && bank.single_count !== singles) {
+                throw new Error(`${filePath}: single_count (${bank.single_count}) != actual (${singles})`);
+              }
+              if (typeof bank.multi_count === "number" && bank.multi_count !== multis) {
+                throw new Error(`${filePath}: multi_count (${bank.multi_count}) != actual (${multis})`);
+              }
+              if (bank.subjects_tree && typeof bank.subjects_tree === "object") {
+                const treeTotal = Object.values(bank.subjects_tree)
+                  .flatMap(chapters => Object.values(chapters || {}))
+                  .reduce((sum, v) => sum + (typeof v === "number" ? v : (v && typeof v.total === "number" ? v.total : 0)), 0);
+                if (treeTotal > 0 && treeTotal !== bank.total) {
+                  throw new Error(`${filePath}: subjects_tree total (${treeTotal}) != bank.total (${bank.total})`);
+                }
+              }
+              console.log(`[Validated] ${filePath}: ${bank.total} questions (${singles} single / ${multis} multi) OK`);
             };
             validateBank("data/questions.sample.json");
-            if (fs.existsSync("data/questions.json")) validateBank("data/questions.json");
+            const bankIds = new Set();
             for (const b of catalog.banks) {
-              if (fs.existsSync(b.file)) validateBank(b.file);
-            }
-            if (fs.existsSync("data/questions.json") && fs.existsSync("data/banks/2027_1000.json")) {
-              const h1 = crypto.createHash("sha256").update(fs.readFileSync("data/questions.json")).digest("hex");
-              const h2 = crypto.createHash("sha256").update(fs.readFileSync("data/banks/2027_1000.json")).digest("hex");
-              if (h1 !== h2) {
-                throw new Error(`data/questions.json (${h1}) != data/banks/2027_1000.json (${h2})`);
+              if (!b.id || bankIds.has(b.id)) throw new Error(`Duplicate or missing catalog bank id: ${b.id}`);
+              bankIds.add(b.id);
+              if (fs.existsSync(b.file)) {
+                validateBank(b.file, b.questionCount);
               }
-              console.log(`[Parity OK] data/questions.json == data/banks/2027_1000.json (${h1.slice(0, 12)})`);
+            }
+            if (!bankIds.has(catalog.defaultBankId)) {
+              throw new Error(`catalog.defaultBankId "${catalog.defaultBankId}" not found in banks`);
             }
           '
+

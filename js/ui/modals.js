@@ -15,10 +15,18 @@ export const modalMethods = {
     const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     return Array.from(container.querySelectorAll(selector)).filter((node) => {
       if (node.closest && node.closest('[hidden]')) return false;
-      const style = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
-        ? window.getComputedStyle(node)
-        : null;
-      return !style || (style.display !== 'none' && style.visibility !== 'hidden');
+      if (typeof node.checkVisibility === 'function') {
+        return node.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true });
+      }
+      let cur = node;
+      while (cur && cur !== container) {
+        const style = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+          ? window.getComputedStyle(cur)
+          : null;
+        if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+        cur = cur.parentElement;
+      }
+      return true;
     });
   },
 
@@ -224,7 +232,7 @@ export const modalMethods = {
     const okBtn = document.getElementById('confirmDialogOkBtn');
 
     if (!modal || !okBtn) {
-      return Promise.resolve(true);
+      return Promise.resolve(false);
     }
 
     if (this._confirmResolver) {
@@ -424,7 +432,7 @@ export const modalMethods = {
       try {
         const vt = document.startViewTransition(applyThemeDom);
         if (vt && vt.finished && typeof vt.finished.finally === 'function') {
-          vt.finished.finally(() => {
+          vt.finished.catch(() => {}).finally(() => {
             rootEl.classList.remove('theme-switching');
           });
         } else {
@@ -631,19 +639,56 @@ export const modalMethods = {
       return;
     }
 
-    const curData = DB.getUserData(DB.currentBankId);
-    const hasLocal = Object.keys(curData.answers || {}).length > 0 || Object.keys(curData.mistakes || {}).length > 0;
-    if (hasLocal) {
-      const ok = await this.showConfirm({
-        title: '确认导入本地备份',
-        message: '导入备份将用文件中的做题与错题记录更新当前题库本地存档（如已登录账号，同步时将按最新时间戳智能合并）。确定继续导入吗？',
-        confirmText: '确认导入',
+    let previewParsed = null;
+    try {
+      previewParsed = JSON.parse(rawText);
+    } catch (_) {}
+    const backupBankId = (previewParsed && typeof previewParsed.bankId === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(previewParsed.bankId))
+      ? previewParsed.bankId
+      : DB.currentBankId;
+    const backupAnswerCount = (previewParsed && previewParsed.answers && typeof previewParsed.answers === 'object' && !Array.isArray(previewParsed.answers))
+      ? Object.keys(previewParsed.answers).length
+      : -1;
+
+    if (backupAnswerCount === 0) {
+      const okEmpty = await this.showConfirm({
+        title: '检测到空备份文件',
+        message: '该备份文件中没有任何答题记录。继续导入将清空本地当前进度，是否确定继续？',
+        confirmText: '仍要导入',
+        cancelText: '取消',
+        danger: true
+      });
+      if (!okEmpty) {
+        clearInput();
+        return;
+      }
+    } else if (backupBankId !== DB.currentBankId) {
+      const okSwitch = await this.showConfirm({
+        title: '题库不一致提醒',
+        message: `该备份属于题库「${backupBankId}」，与当前题库「${DB.currentBankId}」不同。确认将其导入到「${backupBankId}」存档中吗？`,
+        confirmText: '导入到对应题库',
         cancelText: '取消',
         danger: false
       });
-      if (!ok) {
+      if (!okSwitch) {
         clearInput();
         return;
+      }
+    } else {
+      const curData = DB.getUserData(DB.currentBankId);
+      const hasLocal = Object.keys(curData.answers || {}).length > 0 || Object.keys(curData.mistakes || {}).length > 0;
+      if (hasLocal) {
+        const ok = await this.showConfirm({
+          title: '确认导入本地备份',
+          message: '导入备份将用文件中的做题与错题记录替换本机当前题库存档（如已登录账号，上传云端时将按最新时间戳智能合并）。确定继续导入吗？',
+          confirmText: '确认导入',
+          cancelText: '取消',
+          danger: false
+        });
+        if (!ok) {
+          clearInput();
+          return;
+        }
       }
     }
 
@@ -675,22 +720,25 @@ export const modalMethods = {
       return res;
     }
     if (this.auth && typeof this.auth.refreshBankSyncState === 'function') {
-      this.auth.refreshBankSyncState(DB.currentBankId);
+      this.auth.refreshBankSyncState(res.bankId || DB.currentBankId);
     }
-    this.loadOverview();
-    if (this.state.currentView === 'mistakes' && typeof this.loadMistakes === 'function') {
-      this.loadMistakes();
-    } else if (
-      this.state.currentView === 'practice'
-      && this.state.currentPart
-      && this.state.practiceMode !== 'exam'
-      && this.state.practiceMode !== 'exam_review'
-      && typeof this.startPractice === 'function'
-    ) {
-      const curQ = typeof this.getCurrentQuestion === 'function' ? this.getCurrentQuestion() : null;
-      this.startPractice(this.state.currentPart, this.state.currentChapter, this.state.currentType, this.state.practiceMode, curQ ? curQ.id : null);
+    if (!res.bankId || res.bankId === DB.currentBankId) {
+      this.loadOverview();
+      if (this.state.currentView === 'mistakes' && typeof this.loadMistakes === 'function') {
+        this.loadMistakes();
+      } else if (
+        this.state.currentView === 'practice'
+        && this.state.currentPart
+        && this.state.practiceMode !== 'exam'
+        && this.state.practiceMode !== 'exam_review'
+        && typeof this.startPractice === 'function'
+      ) {
+        const curQ = typeof this.getCurrentQuestion === 'function' ? this.getCurrentQuestion() : null;
+        this.startPractice(this.state.currentPart, this.state.currentChapter, this.state.currentType, this.state.practiceMode, curQ ? curQ.id : null);
+      }
     }
-    this.showToast(`✅ 成功导入 ${res.answeredCount} 条作答与 ${res.mistakesCount} 条错题记录`, 'success');
+    const targetTip = res.bankId && res.bankId !== DB.currentBankId ? `至题库「${res.bankId}」` : '';
+    this.showToast(`✅ 成功导入 ${res.answeredCount} 条作答与 ${res.mistakesCount} 条错题记录${targetTip}`, 'success');
     return res;
   },
 
@@ -743,7 +791,7 @@ export const modalMethods = {
     } else {
       if (iconEl) iconEl.innerHTML = icon('install_mobile', { size: 22 });
       if (titleEl) titleEl.textContent = '下载安装到手机桌面 (App)';
-      if (subEl) subEl.textContent = '一键添加到主屏幕，享受全屏沉浸、免翻墙离线刷题';
+      if (subEl) subEl.textContent = '一键添加到主屏幕，享受全屏沉浸与离线刷题';
     }
   },
 
@@ -769,7 +817,7 @@ export const modalMethods = {
       let cachedBankCount = 0;
       try {
         if (typeof caches !== 'undefined') {
-          const bankCache = await caches.open('ky-quiz-banks-v1');
+          const bankCache = await caches.open(KY_CONFIG.BANK_CACHE_NAME || 'ky-quiz-banks-v1');
           const keys = await bankCache.keys();
           cachedBankCount = keys.length;
         }
@@ -791,13 +839,18 @@ export const modalMethods = {
     }
 
     if (this.deferredInstallPrompt) {
-      this.deferredInstallPrompt.prompt();
-      const choiceResult = await this.deferredInstallPrompt.userChoice;
-      if (choiceResult && choiceResult.outcome === 'accepted') {
-        console.log('[PWA] User accepted the install prompt');
-        this.deferredInstallPrompt = null;
-      } else {
-        console.log('[PWA] User dismissed the install prompt');
+      const promptEvent = this.deferredInstallPrompt;
+      this.deferredInstallPrompt = null;
+      try {
+        await promptEvent.prompt();
+        const choiceResult = await promptEvent.userChoice;
+        if (choiceResult && choiceResult.outcome === 'accepted') {
+          console.log('[PWA] User accepted the install prompt');
+        } else {
+          console.log('[PWA] User dismissed the install prompt');
+        }
+      } catch (err) {
+        console.warn('[PWA] Install prompt failed:', err);
       }
       return;
     }

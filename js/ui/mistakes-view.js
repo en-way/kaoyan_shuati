@@ -28,21 +28,22 @@ export const mistakesViewMethods = {
   loadMistakes() {
     const part = this.state.filterPart;
     const chapter = this.state.filterChapter;
-    const data = DB.getMistakes(part, chapter);
+    const allMistakesData = DB.getMistakes('', '');
+    const data = (!part && !chapter) ? allMistakesData : DB.getMistakes(part, chapter);
     this.state.mistakesList = data.mistakes || [];
 
-    const totalMistakesCount = DB.getMistakes('', '').count;
+    const totalMistakesCount = allMistakesData.count;
     const mCountEl = document.getElementById('mMistakesCountText');
     if (mCountEl) mCountEl.textContent = `共 ${data.count} 道待攻克错题`;
 
     this.updateMistakeBadges(totalMistakesCount);
 
-    this.populateMistakeFilters();
+    this.populateMistakeFilters(allMistakesData);
     this.renderMistakesList();
   },
 
-  populateMistakeFilters() {
-    const allMistakesData = DB.getMistakes('', '');
+  populateMistakeFilters(preloadedAll = null) {
+    const allMistakesData = preloadedAll || DB.getMistakes('', '');
     const allList = allMistakesData.mistakes || [];
     const totalAllCount = allList.length;
 
@@ -104,9 +105,8 @@ export const mistakesViewMethods = {
         Object.entries(statsByPart).forEach(([pName, pStat]) => {
           const shortPart = this.getSubjectShortName(pName);
           Object.entries(pStat.chapters).forEach(([chName, count]) => {
-            const compoundVal = `${pName}:::${chName}`;
-            const sel = (pName === currentPart && chName === currentChapter) ? 'selected' : '';
-            chHtml += `<option value="${escapeHtml(compoundVal)}" ${sel}>${escapeHtml(shortPart)} · ${escapeHtml(chName)} (${count}题)</option>`;
+            const compoundVal = JSON.stringify([pName, chName]);
+            chHtml += `<option value="${escapeHtml(compoundVal)}">${escapeHtml(shortPart)} · ${escapeHtml(chName)} (${count}题)</option>`;
           });
         });
       }
@@ -124,18 +124,19 @@ export const mistakesViewMethods = {
   onChapterFilterChange() {
     const chSelect = document.getElementById('mChapterFilter');
     const rawVal = chSelect ? chSelect.value : '';
-    if (rawVal.includes(':::')) {
-      const splitIdx = rawVal.indexOf(':::');
-      this.state.filterPart = rawVal.slice(0, splitIdx);
-      this.state.filterChapter = rawVal.slice(splitIdx + 3);
-    } else {
-      this.state.filterChapter = rawVal;
+    if (rawVal.startsWith('[')) {
+      try {
+        const pair = JSON.parse(rawVal);
+        if (Array.isArray(pair) && pair.length === 2) {
+          this.state.filterPart = String(pair[0] || '');
+          this.state.filterChapter = String(pair[1] || '');
+          this.loadMistakes();
+          return;
+        }
+      } catch (_) {}
     }
+    this.state.filterChapter = rawVal;
     this.loadMistakes();
-  },
-
-  filterMistakes() {
-    this.onPartFilterChange();
   },
 
   updateMistakesTrainingBtn(count) {
@@ -169,7 +170,7 @@ export const mistakesViewMethods = {
 
     if (!this.state.mistakesList.length) {
       container.innerHTML = `
-        <div style="text-align:center; padding: 48px 20px; color: var(--text-muted); grid-column: 1 / -1;">
+        <div style="text-align:center; padding: 48px 20px; color: var(--md-on-surface-subtle); grid-column: 1 / -1;">
           <div style="margin-bottom: 10px; color: var(--md-success);">${icon('check_circle', { size: 40 })}</div>
           <h3 style="color: var(--md-on-surface);">暂无待攻克错题</h3>
           <p style="margin-top: 8px;">在沉浸刷题中做错的题目将自动收录在此处供你专项特训。</p>
@@ -181,24 +182,26 @@ export const mistakesViewMethods = {
     container.innerHTML = this.state.mistakesList.map((m, idx) => {
       const userAns = (m.user_selected && m.user_selected.length > 0) ? m.user_selected.join('') : '未作答';
       const stdAns = m.answer || '—';
-      const snippet = m.analysis ? m.analysis.slice(0, 120) + '...' : '';
+      const snippet = m.analysis
+        ? (m.analysis.length > 120 ? `${m.analysis.slice(0, 120)}...` : m.analysis)
+        : '';
 
       const safeQid = escapeHtml(m.id);
       return `
-        <div class="mistake-card-item stagger-item" data-qid="${safeQid}" style="--i:${idx}">
+        <div class="mistake-card-item stagger-item" data-qid="${safeQid}" style="--i:${Math.min(idx, 12)}">
           <div class="m-item-meta">
             <span class="p-subject-tag">${escapeHtml(this.getSubjectShortName(m.part))}</span>
             <span class="p-chapter-tag">${escapeHtml(m.chapter)}</span>
             <span class="q-badge">第 ${escapeHtml(m.num)} 题</span>
             <span class="p-type-tag ${m.type === '单项选择题' ? 'type-single' : 'type-multi'}">${escapeHtml(m.type)}</span>
-            ${m.source ? `<span style="font-size:11px; color:var(--accent-cyan);">${escapeHtml(m.source)}</span>` : ''}
+            ${m.source ? `<span style="font-size:11px; color:var(--md-primary);">${escapeHtml(m.source)}</span>` : ''}
           </div>
 
           <div class="m-item-stem">${escapeHtml(m.stem)}</div>
 
           <div class="m-item-answers">
-            <span>你的作答: <strong style="color:var(--accent-coral)">${escapeHtml(userAns)}</strong></span>
-            <span>标准答案: <strong style="color:var(--accent-green)">${escapeHtml(stdAns)}</strong></span>
+            <span>你的作答: <strong style="color:var(--md-error)">${escapeHtml(userAns)}</strong></span>
+            <span>标准答案: <strong style="color:var(--md-success)">${escapeHtml(stdAns)}</strong></span>
           </div>
 
           ${snippet ? `<div class="m-item-expl-snippet"><strong>【简析要点】</strong> ${escapeHtml(snippet)}</div>` : ''}
@@ -255,7 +258,14 @@ export const mistakesViewMethods = {
 
   markMistakeMastered(qid) {
     const commitMaster = (removedCard = null) => {
-      DB.mistakeAction(qid, 'master');
+      const actionRes = DB.mistakeAction(qid, 'master');
+      if (!actionRes || !actionRes.success) {
+        if (removedCard && removedCard.classList) removedCard.classList.remove('is-removing');
+        if (typeof this.showToast === 'function') {
+          this.showToast('⚠️ 错题状态保存失败，请检查存储空间', 'warning');
+        }
+        return;
+      }
       let filtersReset = false;
       if (this.state.filterChapter && DB.getMistakes(this.state.filterPart, this.state.filterChapter).count === 0) {
         this.state.filterChapter = '';
@@ -279,7 +289,7 @@ export const mistakesViewMethods = {
 
       if (canFlipRemove) {
         this.state.mistakesList = latestData.mistakes || [];
-        const totalMistakesCount = DB.getMistakes('', '').count;
+        const allLatest = DB.getMistakes('', '');
         const mCountEl = document.getElementById('mMistakesCountText');
         if (mCountEl) mCountEl.textContent = `共 ${latestData.count} 道待攻克错题`;
 
@@ -289,14 +299,14 @@ export const mistakesViewMethods = {
           }
         });
 
-        this.updateMistakeBadges(totalMistakesCount);
-        this.populateMistakeFilters();
-        this.loadOverview();
+        this.updateMistakeBadges(allLatest.count);
+        this.populateMistakeFilters(allLatest);
+        if (this.state.currentView === 'hub') this.loadOverview();
         return;
       }
 
       this.loadMistakes();
-      this.loadOverview();
+      if (this.state.currentView === 'hub') this.loadOverview();
     };
 
     const safeSelectorVal = String(qid || '').replace(/["\\]/g, '\\$&');
@@ -309,7 +319,13 @@ export const mistakesViewMethods = {
     }
     if (card.classList && card.classList.contains('is-removing')) return;
     if (card.classList) card.classList.add('is-removing');
-    setTimeout(() => commitMaster(card), 200);
+    if (this._masterTimer) clearTimeout(this._masterTimer);
+    this._masterTimer = setTimeout(() => {
+      this._masterTimer = null;
+      if (this.state.currentView === 'mistakes' || !card.parentNode) {
+        commitMaster(card);
+      }
+    }, 200);
   },
 
   startMistakesTraining() {

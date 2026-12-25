@@ -4,6 +4,7 @@
  */
 import {
   JWT_TTL_SECONDS,
+  MAX_JWT_LENGTH,
   LEGACY_DEFAULT_JWT_SECRET,
   PBKDF2_ITERATIONS,
   DUMMY_SALT_HEX,
@@ -135,8 +136,8 @@ export function isTokenRevoked(authUser, userUpdatedAt, userTokenVersion = null)
     if (hasTokenTv) return authUser.tv !== userTokenVersion;
     if (userTokenVersion > 1) return true;
   }
-  if (!userUpdatedAt) return false;
   if (!Number.isFinite(authUser.iat) || authUser.iat <= 0) return true;
+  if (!userUpdatedAt) return false;
   return authUser.iat < Math.floor(userUpdatedAt / 1000);
 }
 
@@ -170,21 +171,20 @@ export function getJwtSecret(secretOrEnv) {
   return secret;
 }
 
-// HMAC 密钥导入结果按 secret 缓存（同一 isolate 内复用，节省每请求 CPU）
-const hmacKeyCache = new Map();
+// HMAC 密钥导入结果单条目缓存（避免长期持有已轮换的旧密钥）
+let hmacKeyEntry = null;
 function getHmacKey(secret) {
-  let pending = hmacKeyCache.get(secret);
-  if (!pending) {
-    pending = crypto.subtle.importKey(
+  if (!hmacKeyEntry || hmacKeyEntry.secret !== secret) {
+    const pending = crypto.subtle.importKey(
       'raw',
       new TextEncoder().encode(secret),
       { name: 'HMAC', hash: 'SHA-256' },
       false,
       ['sign', 'verify']
     );
-    hmacKeyCache.set(secret, pending);
+    hmacKeyEntry = { secret, pending };
   }
-  return pending;
+  return hmacKeyEntry.pending;
 }
 
 // 通用 HMAC-SHA256 十六进制摘要（用于重置码加盐存储）
@@ -213,18 +213,18 @@ export async function signJwt(payload, secretOrEnv) {
 
 // 校验失败一律返回 null；密钥缺失抛 ConfigError（由调用方处理）
 export async function verifyJwt(token, secretOrEnv) {
-  if (!token || typeof token !== 'string') return null;
+  // 先校验服务端密钥配置（fail-closed）
+  const key = await getHmacKey(getJwtSecret(secretOrEnv));
+
+  if (!token || typeof token !== 'string' || token.length > MAX_JWT_LENGTH) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
-  const key = await getHmacKey(getJwtSecret(secretOrEnv));
   const [encodedHeader, encodedPayload, signature] = parts;
+  if (!encodedHeader || !encodedPayload || !signature) return null;
 
   try {
-    // 严格要求 header.alg === HS256，拒绝 none 等其他算法
-    const header = JSON.parse(base64UrlDecode(encodedHeader));
-    if (!header || header.alg !== 'HS256') return null;
-
+    // 先验证 HMAC 签名，再解析 header / payload JSON
     const isValid = await crypto.subtle.verify(
       'HMAC',
       key,
@@ -233,9 +233,17 @@ export async function verifyJwt(token, secretOrEnv) {
     );
     if (!isValid) return null;
 
+    // 严格要求 header.alg === HS256
+    const header = JSON.parse(base64UrlDecode(encodedHeader));
+    if (!header || header.alg !== 'HS256') return null;
+
     const payload = JSON.parse(base64UrlDecode(encodedPayload));
-    if (!payload || typeof payload !== 'object') return null;
-    if (typeof payload.exp !== 'number' || Math.floor(Date.now() / 1000) > payload.exp) return null;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    if (typeof payload.id !== 'string' || payload.id.length === 0) return null;
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return null;
+    if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) || payload.exp <= payload.iat) return null;
+    if (payload.tv !== undefined && (typeof payload.tv !== 'number' || !Number.isFinite(payload.tv))) return null;
+    if (Math.floor(Date.now() / 1000) > payload.exp) return null;
     return payload;
   } catch (e) {
     return null;
@@ -245,7 +253,9 @@ export async function verifyJwt(token, secretOrEnv) {
 // 从请求头获取当前登录用户；ConfigError 向上抛出交由 handleError 转 500，避免服务端配置问题误发 401 清空用户本地进度
 export async function getAuthUser(request, env) {
   const authHeader = request.headers.get('Authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.substring(7).trim();
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  if (!match) return null;
+  const token = match[1].trim();
+  if (!token) return null;
   return verifyJwt(token, env);
 }

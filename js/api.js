@@ -33,6 +33,14 @@ export async function fetchWithRetry(url, options = {}, retryOptions = {}) {
 
   for (;;) {
     const controller = new AbortController();
+    const externalSignal = options && options.signal ? options.signal : null;
+    const onExternalAbort = () => controller.abort(externalSignal.reason);
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        throw new NetworkError('请求已取消', false);
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     const timer = setTimeout(() => {
       const err = new Error('TimeoutError');
       err.name = 'TimeoutError';
@@ -42,8 +50,10 @@ export async function fetchWithRetry(url, options = {}, retryOptions = {}) {
     try {
       const res = await fetchImpl(url, { ...options, signal: controller.signal });
       clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
 
       if (res.status >= 502 && res.status <= 504 && attempt < maxRetries) {
+        try { if (res.body && typeof res.body.cancel === 'function') await res.body.cancel(); } catch (_) {}
         attempt++;
         const wait = backoffFor(attempt, backoffList);
         if (onRetry) onRetry(attempt, maxRetries, wait, new Error(`HTTP ${res.status}`));
@@ -53,6 +63,10 @@ export async function fetchWithRetry(url, options = {}, retryOptions = {}) {
       return res;
     } catch (err) {
       clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+      if (externalSignal && externalSignal.aborted) {
+        throw new NetworkError('请求已取消', false);
+      }
       const isTimeout = Boolean(
         err && (err.name === 'TimeoutError' || err.isTimeout || /timeout|aborted/i.test(err.message || ''))
       );
@@ -126,6 +140,9 @@ export async function pushCloudProgressApi({
   mistakes = {},
   expectedVersion = undefined,
   overwrite = false,
+  resetMap = null,
+  resetQids = null,
+  resetAt = 0,
   baseUrl = '',
   retryOptions = {}
 } = {}) {
@@ -137,6 +154,12 @@ export async function pushCloudProgressApi({
   };
   if (expectedVersion !== undefined && expectedVersion !== null) {
     payload.expectedVersion = expectedVersion;
+  }
+  if (!overwrite && resetMap && typeof resetMap === 'object' && Object.keys(resetMap).length > 0) {
+    payload.resetMap = resetMap;
+  } else if (!overwrite && Array.isArray(resetQids) && resetQids.length > 0) {
+    payload.resetQids = resetQids;
+    payload.resetAt = resetAt;
   }
   const res = await fetchWithRetry(`${baseUrl}/api/progress/sync`, {
     method: 'POST',

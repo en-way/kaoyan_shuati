@@ -1,4 +1,4 @@
-import { verifyPassword, verifyDummyPassword, signJwt } from '../../utils/auth.js';
+import { getJwtSecret, verifyPassword, verifyDummyPassword, signJwt } from '../../utils/auth.js';
 import { jsonResponse, handleError, requireDb, readJsonBody, HttpError } from '../../utils/http.js';
 import { normalizeUsername } from '../../utils/validate.js';
 import {
@@ -18,6 +18,8 @@ import {
 
 export async function onRequestPost({ request, env }) {
   try {
+    getJwtSecret(env);
+
     const db = requireDb(env);
     await ensureMultiBankSchema(db);
     const body = await readJsonBody(request, MAX_AUTH_BODY_BYTES);
@@ -29,11 +31,13 @@ export async function onRequestPost({ request, env }) {
     }
 
     const ip = getClientIp(request);
-    const ipBucket = `login_ip:${ip}`;
-    const userBucket = `login_user:${ip}:${username}`;
+    const ipBucket = ip ? `login_ip:${ip}` : '';
+    const userBucket = ip ? `login_user:${ip}:${username}` : '';
+    const accountBucket = `login_account:${username}`;
     const now = Date.now();
     await assertNotRateLimited(db, ipBucket, now);
     await assertNotRateLimited(db, userBucket, now);
+    await assertNotRateLimited(db, accountBucket, now);
 
     const user = await db.prepare(
       'SELECT id, username, nickname, password_hash, salt, token_version, hash_iters FROM users WHERE username = ?'
@@ -49,6 +53,7 @@ export async function onRequestPost({ request, env }) {
     if (!user || !passwordOk) {
       await recordRateLimitAttempt(db, ipBucket, RATE_LIMIT_POLICIES.LOGIN_IP, now);
       await recordRateLimitAttempt(db, userBucket, RATE_LIMIT_POLICIES.LOGIN_USER, now);
+      await recordRateLimitAttempt(db, accountBucket, RATE_LIMIT_POLICIES.LOGIN_ACCOUNT, now);
       throw new HttpError(401, '账号不存在或密码错误', 'INVALID_CREDENTIALS');
     }
 

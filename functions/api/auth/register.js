@@ -1,4 +1,4 @@
-import { generateSalt, hashPassword, signJwt } from '../../utils/auth.js';
+import { generateSalt, getJwtSecret, hashPassword, signJwt } from '../../utils/auth.js';
 import { jsonResponse, handleError, requireDb, readJsonBody, HttpError } from '../../utils/http.js';
 import { normalizeUsername, assertRegisterUsername, assertPassword, sanitizeNickname, DEFAULT_BANK_ID } from '../../utils/validate.js';
 import { MAX_AUTH_BODY_BYTES, PBKDF2_ITERATIONS, RATE_LIMIT_POLICIES } from '../../utils/constants.js';
@@ -7,14 +7,19 @@ import { getClientIp, assertNotRateLimited, recordRateLimitAttempt } from '../..
 
 export async function onRequestPost({ request, env }) {
   try {
+    // 必须在任何 DB 写入前校验 JWT_SECRET，避免配置缺失时留下已建号但无法登录的半残账号
+    getJwtSecret(env);
+
     const db = requireDb(env);
     await ensureMultiBankSchema(db);
     const body = await readJsonBody(request, MAX_AUTH_BODY_BYTES);
 
     const ip = getClientIp(request);
-    const regBucket = `register_ip:${ip}`;
+    const regBucket = ip ? `register_ip:${ip}` : '';
+    const probeBucket = ip ? `register_probe_ip:${ip}` : '';
     const now = Date.now();
     await assertNotRateLimited(db, regBucket, now);
+    await assertNotRateLimited(db, probeBucket, now);
 
     const username = normalizeUsername(body.username);
     assertRegisterUsername(username);
@@ -23,6 +28,7 @@ export async function onRequestPost({ request, env }) {
 
     const existing = await db.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
     if (existing) {
+      await recordRateLimitAttempt(db, probeBucket, RATE_LIMIT_POLICIES.REGISTER_PROBE_IP, now);
       throw new HttpError(409, '该账号已被注册，请直接登录或换一个账号');
     }
 
@@ -42,6 +48,7 @@ export async function onRequestPost({ request, env }) {
       ]);
     } catch (e) {
       if (/UNIQUE|constraint/i.test(String(e && e.message))) {
+        await recordRateLimitAttempt(db, probeBucket, RATE_LIMIT_POLICIES.REGISTER_PROBE_IP, now);
         throw new HttpError(409, '该账号已被注册，请直接登录或换一个账号');
       }
       throw e;
@@ -57,7 +64,7 @@ export async function onRequestPost({ request, env }) {
       updatedAt: now,
       user: { id: userId, username, nickname },
       message: '注册成功并已自动登录'
-    });
+    }, 201);
   } catch (err) {
     return handleError(err, 'auth/register');
   }

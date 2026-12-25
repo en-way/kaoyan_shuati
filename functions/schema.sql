@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS user_progress (
     answers_data TEXT NOT NULL,
     mistakes_data TEXT NOT NULL,
     stats_data TEXT,                   -- 保留列（sync.js 冻结，仍写入 '{}'）
-    version INTEGER DEFAULT 1,
+    version INTEGER NOT NULL DEFAULT 1,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, bank_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS auth_rate_limits (
     locked_until INTEGER NOT NULL DEFAULT 0
 );
 
--- 与实际查询 WHERE username = ? AND used = 0 匹配
+-- 索引：与实际查询和过期清理语句匹配
 CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(username, used);
 CREATE INDEX IF NOT EXISTS idx_resets_expires ON password_resets(expires_at);
+CREATE INDEX IF NOT EXISTS idx_resets_used ON password_resets(used);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON auth_rate_limits(window_start, locked_until);

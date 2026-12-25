@@ -76,7 +76,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
   await t.test('css/modals.css 中 .modal-backdrop 与 .drawer-backdrop 默认隐藏且仅 .is-open 时显示', () => {
     const modalsCss = fs.readFileSync(path.resolve('css/modals.css'), 'utf8');
     assert.match(modalsCss, /\.modal-backdrop,\s*\.drawer-backdrop\s*\{\s*display:\s*none;\s*\}/);
-    assert.match(modalsCss, /\.modal-backdrop\.is-open,\s*\.drawer-backdrop\.is-open\s*\{\s*display:\s*flex;\s*\}/);
+    assert.match(modalsCss, /\.modal-backdrop\.is-open,\s*\.drawer-backdrop\.is-open\s*\{[^}]*display:\s*flex;/);
   });
 
   await t.test('escapeHtml 应完整转义危险 HTML 与属性字符', () => {
@@ -175,7 +175,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
   await t.test('index.html 与 css/tokens.css 应具备浅色护眼首屏防闪屏及 iOS 状态栏联动机制', () => {
     const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
-    const scriptMatch = html.match(/<meta\s+name="theme-color"[^>]*>\s*<script>([\s\S]*?)<\/script>[\s\S]*?<link\s+rel="stylesheet"\s+href="css\/tokens\.css/);
+    const scriptMatch = html.match(/<meta\s+name="theme-color"[^>]*>[\s\S]*?<script>([\s\S]*?)<\/script>[\s\S]*?<link\s+rel="stylesheet"\s+href="css\/tokens\.css/);
     assert.ok(scriptMatch, 'index.html 应在 <meta name="theme-color"> 之后、tokens.css 之前内联同步主题脚本');
     const inlineCode = scriptMatch[1];
     assert.match(inlineCode, /try\s*\{[\s\S]*\}\s*catch\s*\(/);
@@ -192,9 +192,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(tokensCss, /html\[data-theme="dark"\][\s\S]*?#131314/i);
     assert.match(tokensCss, /--md-primary:\s*#0B57D0/i);
     assert.match(tokensCss, /--md-primary:\s*#A8C7FA/i);
-    assert.match(tokensCss, /--grad-brand:\s*var\(--md-primary\)/);
-    assert.match(tokensCss, /--grad-mesh:\s*none/);
-    assert.match(tokensCss, /--shadow-brand:\s*none/);
+    assert.match(tokensCss, /--md-outline:\s*#747775/i);
+    assert.match(tokensCss, /--md-outline:\s*#8E918F/i);
     assert.match(tokensCss, /html\[data-motion="lite"\]/);
     assert.match(tokensCss, /html\[data-motion="off"\]/);
     assert.match(tokensCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
@@ -215,9 +214,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
 
   await t.test('CI 工作流、云同步安全、移动端防遮挡/退场动画、Standalone PWA 与状态机防回归校验', () => {
     const ci = fs.readFileSync(path.resolve('.github/workflows/ci.yml'), 'utf8');
-    assert.match(ci, /tests\/ui\.test\.js/);
-    assert.match(ci, /tests\/auth\.test\.js/);
-    assert.match(ci, /tests\/client-sync\.test\.js/);
+    assert.match(ci, /permissions:\s*\n\s*contents:\s*read/);
+    assert.match(ci, /run:\s*npm test/);
+    assert.match(ci, /node scripts\/build\.mjs/);
 
     const cloudSync = fs.readFileSync(path.resolve('js/core/cloud-sync.js'), 'utf8');
     assert.match(cloudSync, /isSilent && !forceFull && !isBankDirty && bankLastSync/);
@@ -227,6 +226,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(swContent, /isPageNavigation\s*=\s*request\.mode\s*===\s*'navigate'/);
     assert.match(swContent, /!\\?\/\\.\[\^\/\]\+\$\/\.test\(url\.pathname\)|!\/\\\.\[\^\/\]\+\$\/\.test\(url\.pathname\)/);
     assert.match(swContent, /BANK_CACHE_NAME\s*=\s*'ky-quiz-banks-v1'/);
+    assert.match(swContent, /pruneStaleBankCache\s*\(/);
 
     const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
     assert.equal(/user-scalable=no|maximum-scale=1/i.test(html), false, '禁止限制用户缩放 viewport');
@@ -287,9 +287,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(html, /hardwareConcurrency<=2\|\|navigator\.deviceMemory<=2/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
-    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1024px\)[\s\S]*?\.header-center/);
-    assert.match(respCss, /grid-template-columns:\s*repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
-    assert.match(respCss, /\.subject-tab:nth-of-type\(4\),\s*\.subject-tab:nth-of-type\(5\)/, '移动端科目网格必须使用 :nth-of-type 避开隐藏滑块节点');
+    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1023px\)[\s\S]*?\.header-center/);
+    assert.match(respCss, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(84px,\s*1fr\)\)/);
     assert.equal(/\.subject-tab:nth-child\([45]\)/.test(respCss), false, '禁止回退到受隐藏滑块干扰的 :nth-child(4/5)');
     assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);
@@ -346,8 +345,15 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(modalsSrc, /_animateCloseElement\s*\(/);
     assert.match(modalsSrc, /e\.target\s*!==\s*animTarget/);
     assert.match(modalsSrc, /setTimeout\(\(\)\s*=>\s*URL\.revokeObjectURL\(url\),\s*1500\)/);
-    assert.match(swContent, /event\.waitUntil\(networkFetch\)/);
+    assert.match(modalsSrc, /checkVisibility\s*\(/, '焦点陷阱应使用 checkVisibility 跳过不可见祖先节点');
+    assert.match(swContent, /const cached = await cache\.match\(request\);\s*if \(cached\)\s*\{\s*return cached;\s*\}/, '题库 JSON 应采用 Cache-First 避免后台重复下载');
     assert.match(swContent, /await\s+cache\.put\(request,\s*cleaned\.clone\(\)\)/);
+    assert.equal(swContent.includes('js/app.js'), false, 'sw.js 不应预缓存已移除的 js/app.js');
+    assert.equal(/e\.key\s*===\s*['"]Tab['"][^{]*\{[^}]*(?:openDrawer|closeDrawer)\s*\(/.test(pcSrc), false, 'practice-controls.js 不应劫持原生 Tab 键开关抽屉');
+    assert.match(pcSrc, /if\s*\(key === 'M'\)\s*\{[\s\S]*?openDrawer\(\)/, '应使用 M 键打开答题卡抽屉');
+    assert.match(html, /<h1\b[^>]*id="hubWelcomeTitle"/, 'index.html 应提供主语义标题 <h1>');
+    assert.match(html, /id="loginUsername"[^>]*autocomplete="username"/);
+    assert.match(html, /id="loginPassword"[^>]*autocomplete="current-password"/);
     assert.match(respCss, /\.practice-toolbar\s+\.btn-mode-pill[\s\S]*?white-space:\s*nowrap/);
     const authUiSrc = fs.readFileSync(path.resolve('js/core/auth-ui.js'), 'utf8');
     assert.match(authUiSrc, /setAttribute\(\s*['"]aria-selected['"]/);
@@ -355,11 +361,12 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(modalsSrc, /el\.classList\.contains\(['"]is-closing['"]\)/);
     assert.match(modalsSrc, /aria-live['"],\s*['"]polite['"]/);
     assert.match(swContent.includes('style.css') ? 'BAD' : 'OK', /^OK$/, 'sw.js 不应再预缓存未使用的 css/style.css');
-    assert.match(ci, /sha256[\s\S]*data\/questions\.json[\s\S]*data\/banks\/2027_1000\.json/);
+    assert.match(ci, /sha256[\s\S]*dist\/data\/questions\.json[\s\S]*data\/banks\/2027_1000\.json/);
 
     const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+    assert.match(pkg.scripts.test, /node --test tests\/\*\.test\.js/);
     for (const suite of ['quiz.test.js', 'store.test.js', 'sync.test.js', 'api.test.js', 'auth.test.js', 'client-sync.test.js', 'ui.test.js']) {
-      assert.ok(pkg.scripts.test.includes(suite), `package.json test 脚本缺少 ${suite}`);
+      assert.equal(fs.existsSync(path.resolve('tests', suite)), true, `缺少测试套件 tests/${suite}`);
     }
 
     // 静态 DOM ID 与全部 js/ui/*.js data-action 委托闭环校验
@@ -444,7 +451,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
       const snapQ2 = examApp.state.lastExamSnapshot.questions.find(q => q.id === q2.id);
       assert.equal(snapQ1.is_correct, true);
       assert.equal(snapQ1.exam_user_ans_text, 'B');
-      assert.equal(snapQ2.is_correct, false);
+      assert.equal(snapQ2.is_correct, null);
       assert.equal(snapQ2.exam_user_ans_text, '未作答');
 
       // 2. switchQuestionBank 在 !isDirty 且 getPendingChapterReset 返回 null 时不崩溃

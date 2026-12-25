@@ -393,7 +393,13 @@ export const hubViewMethods = {
     });
     if (!confirmed) return;
 
-    DB.resetChapter(part, chapter);
+    const resetRes = DB.resetChapter(part, chapter);
+    if (!resetRes || !resetRes.success) {
+      if (typeof this.showToast === 'function') {
+        this.showToast('⚠️ 重置章节失败，请检查本地存储状态', 'warning');
+      }
+      return;
+    }
     if ((this.state.currentPart === part && this.state.currentChapter === chapter) || this.state.practiceMode === 'mistakes_only') {
       this.state.questions = [];
       this.state.currentIndex = 0;
