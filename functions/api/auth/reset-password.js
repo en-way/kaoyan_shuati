@@ -99,20 +99,27 @@ export async function onRequestPost({ request, env }) {
       throw new HttpError(400, GENERIC_RESET_ERR, ErrorCode.RESET_CODE_INVALID);
     }
 
-    // 清理过期/已用重置码与限流计数（登录成功后也重置全局账号锁）
+    // 清理过期/已用重置码与限流计数（best-effort，密码已改成功，清理失败不应返回 500 丢掉自动登录 JWT）
     await Promise.all([
       db.batch([
         db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').bind(commitNow),
         db.prepare('DELETE FROM password_resets WHERE used = 1')
-      ]),
+      ]).catch((cleanupErr) => {
+        console.warn('[reset-password] post-commit cleanup warning:', cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+      }),
       clearRateLimit(db, resetBucket),
       clearRateLimit(db, accountBucket)
     ]);
 
-    const refreshed = await db.prepare('SELECT token_version FROM users WHERE id = ?').bind(user.id).first();
-    const nextTv = refreshed && Number.isFinite(refreshed.token_version)
-      ? refreshed.token_version
-      : ((Number.isFinite(user.token_version) ? user.token_version : 1) + 1);
+    let nextTv = (Number.isFinite(user.token_version) ? user.token_version : 1) + 1;
+    try {
+      const refreshed = await db.prepare('SELECT token_version FROM users WHERE id = ?').bind(user.id).first();
+      if (refreshed && Number.isFinite(refreshed.token_version)) {
+        nextTv = refreshed.token_version;
+      }
+    } catch (tvErr) {
+      console.warn('[reset-password] token_version refresh fallback:', tvErr && tvErr.message ? tvErr.message : tvErr);
+    }
 
     const token = await signJwt({ id: user.id, username: user.username, nickname: user.nickname, tv: nextTv }, env);
 

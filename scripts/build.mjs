@@ -94,16 +94,17 @@ function build() {
     if (!bank.file || !fs.existsSync(bankDistPath)) {
       throw new Error(`[build] Catalog bank file missing from dist/: ${bank.file}`);
     }
-    if (bank.sha256) {
-      const actual = crypto.createHash('sha256').update(fs.readFileSync(bankDistPath)).digest('hex');
-      if (!actual.startsWith(bank.sha256)) {
-        throw new Error(`[build] Bank ${bank.id} hash changed (${actual.slice(0, 12)} != ${bank.sha256}); bump version & sha256 in data/catalog.json`);
-      }
+    if (typeof bank.sha256 !== 'string' || bank.sha256.length < 12) {
+      throw new Error(`[build] Bank ${bank.id} missing sha256 prefix (>=12 hex chars) in data/catalog.json`);
+    }
+    const actual = crypto.createHash('sha256').update(fs.readFileSync(bankDistPath)).digest('hex');
+    if (!actual.startsWith(bank.sha256)) {
+      throw new Error(`[build] Bank ${bank.id} hash changed (${actual.slice(0, 12)} != ${bank.sha256}); bump version & sha256 in data/catalog.json`);
     }
   }
 
   // Ensure internal files never leak into dist/
-  const forbidden = ['wrangler.toml', 'package.json', 'tests', 'functions', 'README.md', 'DEPLOY_TO_CLOUDFLARE.md'];
+  const forbidden = ['wrangler.toml', 'wrangler.toml.example', 'package.json', 'tests', 'functions', 'scripts', 'README.md', 'DEPLOY_TO_CLOUDFLARE.md'];
   for (const rel of forbidden) {
     if (fs.existsSync(path.join(DIST, rel))) {
       throw new Error(`[build] Forbidden internal path leaked into dist/: ${rel}`);

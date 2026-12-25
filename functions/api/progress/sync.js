@@ -98,7 +98,11 @@ export function toCompactMistake(item, now = Date.now()) {
     ? Math.floor(item.count)
     : (Number.isFinite(item.wrong_count) && item.wrong_count > 0 ? Math.floor(item.wrong_count) : 1);
   const lastChoice = normalizeChoice(item.lastChoice !== undefined ? item.lastChoice : item.last_selected);
-  const rawTime = Number.isFinite(item.time) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
+  const rawTime = (Number.isFinite(item.time) && item.time > 0)
+    ? item.time
+    : (item.time && !isNaN(Date.parse(item.time))
+      ? Date.parse(item.time)
+      : (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
   const time = clampItemTime(rawTime, now);
   const mastered = item.mastered ? 1 : 0;
   return [Math.min(Math.max(1, rawCount), MAX_MISTAKE_COUNT), lastChoice, time, mastered];
@@ -200,9 +204,8 @@ export async function onRequestPost(context) {
     const body = await readJsonBody(request, MAX_SYNC_BODY_BYTES);
     await ensureMultiBankSchema(env.DB);
     const url = new URL(request.url);
-    const rawBankId = (body && body.bankId !== undefined && body.bankId !== null && body.bankId !== '')
-      ? body.bankId
-      : url.searchParams.get('bankId');
+    const bodyBankId = (body && typeof body.bankId === 'string') ? body.bankId.trim() : '';
+    const rawBankId = bodyBankId !== '' ? bodyBankId : url.searchParams.get('bankId');
     const bankId = resolveBankId(rawBankId);
 
     const {

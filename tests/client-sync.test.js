@@ -360,9 +360,76 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
     await dlPromise;
     assert.deepEqual(calls, ['GET', 'POST']);
 
-    // 4. handleStorageEvent(e.key === null) 应清空内存登录态
+    // 4. handleStorageEvent(e.key === null) 应清空内存登录态并解除写入隔离
+    DB._blockedBanks.add('2027_1000');
+    DB._storageWriteBlocked = true;
     reloadedAuth.handleStorageEvent({ key: null });
     assert.equal(reloadedAuth.token, null);
     assert.equal(reloadedAuth.currentUser, null);
+    assert.equal(DB._blockedBanks.size, 0);
+    assert.equal(DB._storageWriteBlocked, false);
+  });
+
+  it('回归(Round 3): 切号时 isDirty=true 且队列含其他题库时，绝不 merge 或上传旧账号数据给新账号', async () => {
+    const auth = createAuthController(() => mockApp);
+    // 旧账号 A 留存活跃题库与另一题库进度 + 脏标记 + 队列
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'user-a');
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({
+      answers: { Q_0001: { selected: ['A'], is_correct: true, time: 1000 } },
+      mistakes: {}
+    }));
+    mockStorage.setItem('kaoyan_progress_2028_1000', JSON.stringify({
+      answers: { Q_9999: { selected: ['D'], is_correct: true, time: 2000 } },
+      mistakes: {}
+    }));
+    auth.setSession('tok-b', { id: 'user-b', username: 'b', nickname: 'B' });
+    auth.isDirty = true;
+    auth._queuedBankIds = new Set(['2028_1000']);
+
+    const calls = [];
+    globalThis.fetch = async (url, opts) => {
+      const method = (opts && opts.method) || 'GET';
+      calls.push({ method, url: String(url) });
+      if (method === 'GET') {
+        return new Response(JSON.stringify({
+          success: true,
+          version: 3,
+          answers: { Q_0002: ['C', 1, 5000, 0] },
+          mistakes: {},
+          updatedAt: 5000
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ success: true, version: 4, answers: {}, mistakes: {}, updatedAt: 6000 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    };
+
+    const res = await auth._hydrateAfterAuth({ id: 'user-b', username: 'b', nickname: 'B' }, true, '[Test]');
+    assert.equal(res.downloadOk, true);
+    // 不应触发任何 POST 上传旧账号 2028_1000
+    assert.deepEqual(calls.map(c => c.method), ['GET']);
+    // 活跃题库只应有 user-b 的 Q_0002，不应合并 user-a 的 Q_0001
+    const activeData = DB.getUserData('2027_1000');
+    assert.equal(activeData.answers.Q_0001, undefined);
+    assert.ok(activeData.answers.Q_0002);
+    // 旧账号其他题库进度应已被原子清除
+    assert.equal(mockStorage.getItem('kaoyan_progress_2028_1000'), null);
+    assert.equal(auth.isDirty, false);
+    assert.equal(mockStorage.getItem('kaoyan_data_owner_user_id_2027'), 'user-b');
+    assert.equal(auth.isCrossAccountBlocked(), false);
+
+    // 跨标签页 TOKEN 变更应清空 _queuedBankIds
+    auth._queuedBankIds = new Set(['2028_1000']);
+    auth.handleStorageEvent({ key: 'kaoyan_jwt_token_2027', newValue: 'tok-c' });
+    assert.equal(auth._queuedBankIds.size, 0);
+
+    // 已登录但 USER_INFO 暂缺失且存在 DATA_OWNER_USER_ID 时，isCrossAccountBlocked 应保守返回 true
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'user-b');
+    auth.token = 'tok-c';
+    auth.currentUser = null;
+    auth._crossAccountBlocked = false;
+    mockStorage.removeItem('kaoyan_cross_account_blocked_2027');
+    assert.equal(auth.isCrossAccountBlocked(), true);
   });
 });

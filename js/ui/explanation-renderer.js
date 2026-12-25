@@ -168,7 +168,7 @@ export const explanationMethods = {
           const isUnansweredReview = this.state.practiceMode === 'exam_review' && (q.is_correct === null || q.is_correct === undefined);
           if (isUnansweredReview) {
             banner.style.display = 'flex';
-            banner.className = 'side-result-banner is-wrong';
+            banner.className = 'side-result-banner is-unanswered';
             if (resIcon) resIcon.innerHTML = icon('info', { size: 18 });
             if (resText) resText.textContent = `未作答 · 标准答案: ${q.answer || '—'}`;
           } else if (this.state.isEvaluated && q.is_correct !== null && q.is_correct !== undefined) {

@@ -105,9 +105,9 @@ jobs:
             console.log(`[ASSET_VERSION OK] ${cfgVer} synced across config.js, sw.js, index.html (${htmlVers.length} refs)`);
 
             // 2. CSP inline script SHA-256 exact parity
-            const inlineScripts = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/g)]
-              .filter(m => !/\ssrc=/i.test(m[0]))
-              .map(m => m[1]);
+            const inlineScripts = [...html.matchAll(/<script(\s+[^>]*)?>([\s\S]*?)<\/script>/g)]
+              .filter(m => !/\ssrc=/i.test(m[1] || ""))
+              .map(m => m[2]);
             for (const body of inlineScripts) {
               const digest = "sha256-" + crypto.createHash("sha256").update(body, "utf8").digest("base64");
               if (!headersRaw.includes(`\x27${digest}\x27`)) {
@@ -196,11 +196,12 @@ jobs:
             }
             const validateBank = (filePath, expectedCatalogCount, expectedShaPrefix) => {
               const rawBuf = fs.readFileSync(filePath);
-              if (expectedShaPrefix) {
-                const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
-                if (!actualHex.startsWith(expectedShaPrefix)) {
-                  throw new Error(`${filePath}: sha256 (${actualHex.slice(0, 12)}) != catalog sha256 (${expectedShaPrefix}); bump version & sha256 in data/catalog.json`);
-                }
+              if (typeof expectedShaPrefix !== "string" || expectedShaPrefix.length < 12) {
+                throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 hex chars)`);
+              }
+              const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
+              if (!actualHex.startsWith(expectedShaPrefix)) {
+                throw new Error(`${filePath}: sha256 (${actualHex.slice(0, 12)}) != catalog sha256 (${expectedShaPrefix}); bump version & sha256 in data/catalog.json`);
               }
               const bank = JSON.parse(rawBuf.toString("utf8"));
               if (!Array.isArray(bank.questions) || bank.questions.length !== bank.total) {
@@ -217,8 +218,8 @@ jobs:
                 }
                 if (ids.has(q.id)) throw new Error(`${filePath}: duplicate question id ${q.id}`);
                 ids.add(q.id);
-                if (!/^[A-D]{1,4}$/.test(q.answer)) {
-                  throw new Error(`${filePath}: invalid answer "${q.answer}" at ${q.id}`);
+                if (!/^A?B?C?D?$/.test(q.answer) || q.answer.length === 0) {
+                  throw new Error(`${filePath}: invalid or unsorted/duplicate answer "${q.answer}" at ${q.id}`);
                 }
                 if (q.type === "单项选择题") {
                   singles++;

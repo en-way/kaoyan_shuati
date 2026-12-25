@@ -129,9 +129,8 @@ export async function ensureMultiBankSchema(db) {
             }
           }
         }
+        _schemaVerified = true;
       }
-
-      _schemaVerified = true;
     } catch (err) {
       // 迁移失败时不置 _schemaVerified = true，允许后续请求重试
       console.warn('[D1 Auto-Migrate] Schema check notice:', err && err.message ? err.message : err);

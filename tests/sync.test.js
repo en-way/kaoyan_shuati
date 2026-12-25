@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { onRequestGet, onRequestPost, onRequestOptions } from '../functions/api/progress/sync.js';
+import { onRequestGet, onRequestPost, onRequestOptions, toCompactMistake } from '../functions/api/progress/sync.js';
 import { signJwt } from '../functions/utils/auth.js';
 import { ensureMultiBankSchema, resetMigrationCacheForTest } from '../functions/utils/db-migrate.js';
 
@@ -398,6 +398,15 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
                   : [{ name: 'user_id' }]
               };
             }
+            if (s.includes('PRAGMA table_info(users)')) {
+              return { results: [{ name: 'id' }, { name: 'token_version' }, { name: 'hash_iters' }] };
+            }
+            if (s.includes('PRAGMA table_info(auth_rate_limits)')) {
+              return { results: [{ name: 'bucket' }] };
+            }
+            if (s.includes('sqlite_master')) {
+              return { results: [{ name: 'idx_rate_limits_window' }, { name: 'idx_resets_used' }, { name: 'idx_resets_expires' }] };
+            }
             return { results: [] };
           }
         };
@@ -668,5 +677,28 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
     assert.equal(body.bankId, '2027_1000');
     assert.equal(body.answers.Q_0001, undefined);
     assert.deepEqual(body.answers.Q_0002, ['B', 1, 9000, 0]);
+
+    // Round 3: toCompactMistake 在 time === 0 时应回退 last_wrong_time
+    const isoTs = Date.parse('2026-06-01T00:00:00.000Z');
+    const compactM = toCompactMistake({
+      wrong_count: 2,
+      last_selected: ['C'],
+      time: 0,
+      last_wrong_time: '2026-06-01T00:00:00.000Z',
+      mastered: false
+    }, isoTs + 10000);
+    assert.equal(compactM[2], isoTs);
+
+    // Round 3: 空白 body.bankId 应回退 ?bankId=
+    const wsRes = await onRequestPost({
+      request: new Request('https://kaoyan.test/api/progress/sync?bankId=2027_1000', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ bankId: '   ', answers: {}, mistakes: {} })
+      }),
+      env: testEnv
+    });
+    assert.equal(wsRes.status, 200);
+    assert.equal((await wsRes.json()).bankId, '2027_1000');
   });
 });

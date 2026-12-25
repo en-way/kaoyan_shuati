@@ -15,11 +15,12 @@ function normalizeIpv6Prefix(raw) {
   if (mappedMatch) {
     const prefix = mappedMatch[1];
     const v4 = mappedMatch[2];
-    if (/^(::ffff:|0:0:0:0:0:ffff:|0{1,4}(:0{1,4}){4}:ffff:)$/.test(prefix)) {
+    const octets = v4.split('.').map(n => parseInt(n, 10));
+    const isValidV4 = octets.length === 4 && octets.every(n => n >= 0 && n <= 255);
+    if (isValidV4 && /^(::ffff:|0:0:0:0:0:ffff:|0{1,4}(:0{1,4}){4}:ffff:)$/.test(prefix)) {
       return v4;
     }
-    const octets = v4.split('.').map(n => parseInt(n, 10));
-    if (octets.length === 4 && octets.every(n => n >= 0 && n <= 255)) {
+    if (isValidV4) {
       const h1 = ((octets[0] << 8) | octets[1]).toString(16);
       const h2 = ((octets[2] << 8) | octets[3]).toString(16);
       addr = `${prefix}${h1}:${h2}`;

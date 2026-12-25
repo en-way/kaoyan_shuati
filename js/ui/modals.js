@@ -349,7 +349,18 @@ export const modalMethods = {
 
       const metaThemes = document.querySelectorAll('meta[name="theme-color"]');
       metaThemes.forEach(meta => {
-        meta.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
+        if (pref === 'system') {
+          const media = meta.getAttribute('media') || '';
+          if (media.includes('dark')) {
+            meta.setAttribute('content', '#131314');
+          } else if (media.includes('light')) {
+            meta.setAttribute('content', '#F8FAFD');
+          } else {
+            meta.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
+          }
+        } else {
+          meta.setAttribute('content', effective === 'dark' ? '#131314' : '#F8FAFD');
+        }
       });
       const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (metaAppleStatus) {
@@ -652,16 +663,19 @@ export const modalMethods = {
     const backupAnswerCount = (previewParsed && previewParsed.answers && typeof previewParsed.answers === 'object' && !Array.isArray(previewParsed.answers))
       ? Object.keys(previewParsed.answers).length
       : -1;
+    const backupMistakeCount = (previewParsed && previewParsed.mistakes && typeof previewParsed.mistakes === 'object' && !Array.isArray(previewParsed.mistakes))
+      ? Object.keys(previewParsed.mistakes).length
+      : 0;
 
     const targetData = DB.getUserData(backupBankId);
     const targetHasLocal = Object.keys(targetData.answers || {}).length > 0 || Object.keys(targetData.mistakes || {}).length > 0;
     const isCrossBank = backupBankId !== DB.currentBankId;
 
-    if (backupAnswerCount === 0 && targetHasLocal) {
+    if (backupAnswerCount === 0 && backupMistakeCount === 0 && targetHasLocal) {
       const targetDesc = isCrossBank ? `题库「${backupBankId}」` : '本地当前题库';
       const okEmpty = await this.showConfirm({
         title: isCrossBank ? '跨题库空备份提醒' : '检测到空备份文件',
-        message: `该备份文件中没有任何答题记录，继续导入将清空${targetDesc}进度，是否确定继续？`,
+        message: `该备份文件中没有任何答题或错题记录，继续导入将清空${targetDesc}进度，是否确定继续？`,
         confirmText: '仍要导入',
         cancelText: '取消',
         danger: true
@@ -723,6 +737,7 @@ export const modalMethods = {
       this.showToast(`❌ 导入失败: ${res.error}`, 'error');
       return res;
     }
+    if (typeof this.clearPendingMasterTimers === 'function') this.clearPendingMasterTimers();
     if (this.auth && typeof this.auth.refreshBankSyncState === 'function') {
       this.auth.refreshBankSyncState(res.bankId || DB.currentBankId);
     }

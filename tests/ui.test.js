@@ -287,8 +287,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(html, /hardwareConcurrency<=2\|\|navigator\.deviceMemory<=2/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
-    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1023px\)[\s\S]*?\.header-center/);
+    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1199px\)[\s\S]*?\.breadcrumb[\s\S]*?\.header-center/, '1024px-1199px 应隐藏 .breadcrumb 和 .header-center 防止顶栏截断');
     assert.match(respCss, /@media\s*\(min-width:\s*1024px\)\s*and\s*\(max-width:\s*1280px\)/, '不应存在 1024px 断点空档');
+    assert.match(respCss, /\.side-result-banner\.is-unanswered/, '桌面侧栏未作答横幅应使用中性样式');
     assert.match(respCss, /\.subject-tabs\s*\{[^}]*grid-auto-flow:\s*row/, '移动端 .subject-tabs 必须重置为 grid-auto-flow: row');
     assert.match(respCss, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(84px,\s*1fr\)\)/);
     assert.equal(/\.subject-tab:nth-child\([45]\)/.test(respCss), false, '禁止回退到受隐藏滑块干扰的 :nth-child(4/5)');
@@ -299,8 +300,13 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(pvCheck, /this\.state\.isEvaluated\s*\|\|\s*mode === 'exam_review'/, 'exam_review 未作答也应高亮标准答案');
     const erCheck = fs.readFileSync(path.resolve('js/ui/explanation-renderer.js'), 'utf8');
     assert.match(erCheck, /未作答 · 标准答案/, 'exam_review 未作答也应展示桌面横幅提示');
+    assert.match(erCheck, /side-result-banner is-unanswered/, 'exam_review 未作答桌面横幅应使用 is-unanswered');
     const mvCheck = fs.readFileSync(path.resolve('js/ui/mistakes-view.js'), 'utf8');
     assert.match(mvCheck, /_masterTimers\s+instanceof\s+Map/, 'markMistakeMastered 应按 qid 维护独立定时器避免连点取消');
+    assert.match(mvCheck, /clearPendingMasterTimers\s*\(/, '应提供 clearPendingMasterTimers 清理挂起定时器');
+    const swCheck = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+    assert.match(swCheck, /shellCache\.match\('\/'\)/, 'sw.js fallbackRoot 应限定 shellCache');
+    assert.match(swCheck, /pruneStaleBankCache\(freshCatalog\)/, 'sw.js 应直接使用新拉取的 catalog JSON 清理过期题库缓存');
     assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);
     assert.match(respCss, /\.m-badge-count\s*\{[^}]*var\(--btn-solid-coral-bg\)/);

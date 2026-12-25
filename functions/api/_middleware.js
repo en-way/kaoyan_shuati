@@ -36,6 +36,10 @@ export async function onRequest(context) {
     if (!allowed) {
       return buildApiErrorResponse(request, 'API 接口不存在', 404, ErrorCode.NOT_FOUND);
     }
+    // Reject unnormalized duplicate slashes or non-canonical casing so file-routing matches deterministically
+    if (collapsed !== normalized || rawPath !== collapsed) {
+      return buildApiErrorResponse(request, 'API 接口不存在', 404, ErrorCode.NOT_FOUND);
+    }
     const method = (request.method || 'GET').toUpperCase();
     if (!allowed.includes(method)) {
       return buildApiErrorResponse(
@@ -45,10 +49,6 @@ export async function onRequest(context) {
         ErrorCode.METHOD_NOT_ALLOWED,
         { Allow: allowed.join(', ') }
       );
-    }
-    // Reject unnormalized duplicate slashes or non-canonical casing so file-routing matches deterministically
-    if (collapsed !== normalized || rawPath !== collapsed) {
-      return buildApiErrorResponse(request, 'API 接口不存在', 404, ErrorCode.NOT_FOUND);
     }
   }
 

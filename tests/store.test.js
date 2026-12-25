@@ -238,4 +238,67 @@ describe('js/state/store.js 多题库状态隔离与 v37 旧数据无损迁移',
     assert.equal(DB.getPendingChapterReset('2027_1000'), null);
     assert.equal(DB.hasPendingOverwrite('2027_1000'), false);
   });
+
+  it('回归(Round 3): 损坏题库切换至健康空题库后可正常写入；写入失败不提前解封；超限升格失败不丢原 reset', async () => {
+    const prevStorage = DB._customStorage;
+    try {
+      // 1. 损坏 default 题库 2027_1000
+      mockStorage.setItem('kaoyan_progress_2027_1000', '{bad-json');
+      DB.getUserData('2027_1000');
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
+      assert.equal(DB._storageWriteBlocked, true);
+
+      // 2. mock catalog 包含空健康题库 2028_empty 并切换过去
+      const prevCatalog = DB.catalog;
+      DB.catalog = {
+        defaultBankId: '2027_1000',
+        banks: [
+          { id: '2027_1000', file: 'data/banks/2027_1000.json', version: '1' },
+          { id: '2028_empty', file: 'data/banks/2028_empty.json', version: '1' }
+        ]
+      };
+      const switched = await DB.switchBank('2028_empty', async () => new Response(JSON.stringify({
+        total: 1,
+        questions: [{ id: 'Q_1', part: '马原', chapter: '第1章', type: '单项选择题', stem: 's', options: ['A', 'B', 'C', 'D'], answer: 'A' }]
+      }), { status: 200 }));
+      assert.equal(switched, true);
+      assert.equal(DB.currentBankId, '2028_empty');
+      assert.equal(DB._storageWriteBlocked, false);
+      assert.equal(DB.saveUserData({ answers: { Q_1: { selected: ['A'], is_correct: true } }, mistakes: {} }, '2028_empty'), true);
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
+
+      // 3. setFromCloud / mergeFromCompact 写入失败时不应提前解除损坏题库隔离
+      const failWriteStorage = {
+        getItem: (k) => mockStorage.getItem(k),
+        setItem: () => { throw new Error('QuotaExceededError'); },
+        removeItem: (k) => mockStorage.removeItem(k)
+      };
+      DB._customStorage = failWriteStorage;
+      DB.setFromCloud({ answers: {}, mistakes: {}, version: 1 }, '2027_1000');
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
+      DB.mergeFromCompact({ answers: {}, mistakes: {}, version: 1 }, '2027_1000');
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
+
+      // 4. importBackupPayload 写入失败时应恢复原有隔离标记
+      const impFail = DB.importBackupPayload({ bankId: '2027_1000', answers: {}, mistakes: {} }, '2027_1000');
+      assert.equal(impFail.success, false);
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
+
+      // 5. addPendingChapterReset 超 2000 题升格 overwrite 若写入失败，应保留原有 resetMap
+      DB._customStorage = mockStorage;
+      DB.addPendingChapterReset(['Q_KEEP'], '2028_empty', 12345);
+      DB._customStorage = failWriteStorage;
+      const manyQids = Array.from({ length: 2005 }, (_, i) => `Q_${i}`);
+      assert.equal(DB.addPendingChapterReset(manyQids, '2028_empty', 20000), false);
+      DB._customStorage = mockStorage;
+      assert.equal(DB.getPendingChapterReset('2028_empty')?.resetMap?.Q_KEEP, 12345);
+
+      DB.catalog = prevCatalog;
+      DB.currentBankId = '2027_1000';
+      DB._blockedBanks.clear();
+      DB._storageWriteBlocked = false;
+    } finally {
+      DB._customStorage = prevStorage;
+    }
+  });
 });

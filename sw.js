@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20261225_${VERSION}_26`;
+const ASSET_VER = `20261225_${VERSION}_27`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -60,12 +60,15 @@ const CORE_SHELL_ASSETS = [
 ];
 
 // 根据当前 catalog.json 清理 BANK_CACHE_NAME 中已过期的旧版本题库 JSON
-async function pruneStaleBankCache() {
+async function pruneStaleBankCache(catalogOverride = null) {
   try {
-    const shellCache = await caches.open(CACHE_NAME);
-    const catalogRes = await shellCache.match(`./data/catalog.json?v=${ASSET_VER}`);
-    if (!catalogRes) return;
-    const catalog = await catalogRes.json();
+    let catalog = catalogOverride;
+    if (!catalog) {
+      const shellCache = await caches.open(CACHE_NAME);
+      const catalogRes = await shellCache.match(`./data/catalog.json?v=${ASSET_VER}`);
+      if (!catalogRes) return;
+      catalog = await catalogRes.json();
+    }
     const banks = (catalog && Array.isArray(catalog.banks)) ? catalog.banks : [];
     const validUrls = new Set();
     for (const b of banks) {
@@ -167,7 +170,8 @@ self.addEventListener('fetch', (event) => {
   );
   if (isPageNavigation) {
     const fallbackRoot = async () => {
-      const cachedRoot = await caches.match('/');
+      const shellCache = await caches.open(CACHE_NAME);
+      const cachedRoot = await shellCache.match('/');
       if (cachedRoot) {
         return cleanResponse(cachedRoot);
       }
@@ -208,13 +212,17 @@ self.addEventListener('fetch', (event) => {
         if (cleaned && cleaned.status === 200) {
           const responseClone = cleaned.clone();
           const isCatalogFetch = url.pathname.endsWith('/data/catalog.json');
+          const catalogClone = isCatalogFetch ? cleaned.clone() : null;
           try {
             const cache = await caches.open(CACHE_NAME);
             await cache.put(request, responseClone);
-            if (isCatalogFetch) {
-              event.waitUntil(pruneStaleBankCache());
-            }
           } catch (_) {}
+          if (catalogClone) {
+            try {
+              const freshCatalog = await catalogClone.json();
+              await pruneStaleBankCache(freshCatalog);
+            } catch (_) {}
+          }
         }
         return cleaned;
       })

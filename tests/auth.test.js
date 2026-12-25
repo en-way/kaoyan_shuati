@@ -476,5 +476,62 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
       next: () => new Response('should-not-run')
     });
     assert.equal(dupSlashRes.status, 404);
+
+    // 4. 非规范路径应优先返回 404（而非 405）
+    const nonCanonMethodRes = await apiMiddleware({
+      request: new Request('https://kaoyan.test/api/auth/me/', { method: 'PUT' }),
+      next: () => new Response('should-not-run')
+    });
+    assert.equal(nonCanonMethodRes.status, 404);
+
+    // 5. 非法 IPv4-mapped 八位组不应直接透传
+    assert.notEqual(
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '::ffff:999.0.0.1' } })),
+      '999.0.0.1'
+    );
+
+    // 6. reset-password 提交后清理失败仍应返回 200 和 JWT
+    await registerPost({
+      request: new Request('https://kaoyan.test/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.90' },
+        body: JSON.stringify({ username: 'cleanup_fail_u', password: 'OldPassword123' })
+      }),
+      env
+    });
+    const codeRes = await genResetPost({
+      request: new Request('https://kaoyan.test/api/admin/generate-reset-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': env.ADMIN_SECRET, 'cf-connecting-ip': '203.0.113.91' },
+        body: JSON.stringify({ username: 'cleanup_fail_u' })
+      }),
+      env
+    });
+    const codeBody = await codeRes.json();
+    const origBatch = db.batch.bind(db);
+    let batchCalls = 0;
+    db.batch = async (stmts) => {
+      batchCalls++;
+      if (batchCalls === 2) {
+        throw new Error('Transient cleanup error');
+      }
+      return origBatch(stmts);
+    };
+    try {
+      const rstRes = await resetPost({
+        request: new Request('https://kaoyan.test/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.92' },
+          body: JSON.stringify({ username: 'cleanup_fail_u', code: codeBody.code, newPassword: 'NewPassword456' })
+        }),
+        env
+      });
+      assert.equal(rstRes.status, 200);
+      const rstBody = await rstRes.json();
+      assert.equal(rstBody.success, true);
+      assert.ok(rstBody.token);
+    } finally {
+      db.batch = origBatch;
+    }
   });
 });

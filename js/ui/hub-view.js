@@ -102,6 +102,7 @@ export const hubViewMethods = {
       return;
     }
 
+    if (typeof this.clearPendingMasterTimers === 'function') this.clearPendingMasterTimers();
     this.state.activeSubjectIndex = 0;
     this.state.questions = [];
     this.state.currentIndex = 0;

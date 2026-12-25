@@ -302,7 +302,6 @@ export const mistakesViewMethods = {
 
         this.updateMistakeBadges(allLatest.count);
         this.populateMistakeFilters(allLatest);
-        if (this.state.currentView === 'hub') this.loadOverview();
         return;
       }
 
@@ -334,6 +333,14 @@ export const mistakesViewMethods = {
       commitMaster(card);
     }, 200);
     this._masterTimers.set(timerKey, timerId);
+  },
+
+  clearPendingMasterTimers() {
+    if (!(this._masterTimers instanceof Map)) return;
+    for (const timerId of this._masterTimers.values()) {
+      clearTimeout(timerId);
+    }
+    this._masterTimers.clear();
   },
 
   startMistakesTraining() {

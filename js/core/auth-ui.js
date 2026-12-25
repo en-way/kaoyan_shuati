@@ -333,6 +333,9 @@ export function createAuthUiMethods(getApp) {
         const effectivePrevOwner = prevOwnerId || prevUserInfoId;
         const isDifferentUser = Boolean(effectivePrevOwner && String(effectivePrevOwner) !== String(data.user.id));
 
+        if (isDifferentUser) {
+          this.setCrossAccountBlocked(true);
+        }
         this.setSession(data.token, data.user);
         this.closeAuthModal();
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());
@@ -362,8 +365,16 @@ export function createAuthUiMethods(getApp) {
 
     async _hydrateAfterAuth(user, isDifferentUser, logTag = '[Auth]') {
       const App = getApp();
+      const hydrationBankId = DB.currentBankId;
       if (isDifferentUser) {
-        this.purgeBankSyncMeta({ clearActiveProgress: false, clearOtherBanksProgress: false });
+        this.setCrossAccountBlocked(true);
+        this._clearUploadQueue();
+        this.purgeBankSyncMeta({
+          clearActiveProgress: false,
+          clearOtherBanksProgress: false,
+          activeBankId: hydrationBankId
+        });
+        this.isDirty = false;
         this.lastSyncTime = null;
         this.isNetworkWeak = false;
       }
@@ -372,9 +383,11 @@ export function createAuthUiMethods(getApp) {
       let deferredDueToBusy = false;
       try {
         await this.downloadFromCloud(true, {
+          bankId: hydrationBankId,
           forceFull: true,
           throwOnError: true,
-          allowOverwriteDirty: !isDifferentUser
+          allowOverwriteDirty: true,
+          clearOtherBanksOnSuccess: isDifferentUser
         });
         downloadOk = true;
       } catch (syncErr) {
@@ -385,16 +398,6 @@ export function createAuthUiMethods(getApp) {
       }
 
       if (downloadOk) {
-        if (isDifferentUser) {
-          const keys = this.getActiveSyncKeys();
-          const savedVer = DB.getCloudVersion();
-          const savedSyncTime = this.lastSyncTime;
-          const savedUploadHash = safeStorageGet(keys.LAST_UPLOAD_HASH);
-          this.purgeBankSyncMeta({ clearActiveProgress: false, clearOtherBanksProgress: true });
-          if (savedVer) DB.setCloudVersion(savedVer);
-          if (savedSyncTime) safeStorageSet(keys.LAST_SYNC_TIME, String(savedSyncTime));
-          if (savedUploadHash) safeStorageSet(keys.LAST_UPLOAD_HASH, savedUploadHash);
-        }
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, user.id);
         this.setCrossAccountBlocked(false);
         return { downloadOk: true, clearedAndSwitched: false };
@@ -543,6 +546,9 @@ export function createAuthUiMethods(getApp) {
         const effectivePrevOwner = prevOwnerId || prevUserInfoId;
         const isDifferentUser = Boolean(effectivePrevOwner && String(effectivePrevOwner) !== String(data.user.id));
 
+        if (isDifferentUser) {
+          this.setCrossAccountBlocked(true);
+        }
         this.setSession(data.token, data.user);
         this.closeAuthModal();
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());

@@ -294,6 +294,7 @@ export const DB = {
     }
 
     this.currentBankId = meta.id || bankId;
+    this._storageWriteBlocked = this._blockedBanks.has(this.currentBankId);
     this.questionsData = loadedData;
     this.questionsMap = {};
     for (const q of loadedData.questions) {
@@ -319,8 +320,6 @@ export const DB = {
       this.cancelPendingBankLoad();
       return true;
     }
-    this._blockedBanks.delete(bankId);
-    this._storageWriteBlocked = this._blockedBanks.has(this.currentBankId);
     return this.loadBankQuestions(bankId, fetchImpl);
   },
 
@@ -473,8 +472,11 @@ export const DB = {
     }
     if (Object.keys(nextMap).length > MAX_RESET_QIDS) {
       // 超出后端单次上限时升级为整库 overwrite 快照覆盖，避免永久卡在 HTTP 400
-      this._lsRemove(keys.PENDING_CHAPTER_RESET);
-      return this.setPendingOverwrite(true, bankId);
+      const ok = this.setPendingOverwrite(true, bankId);
+      if (ok) {
+        this._lsRemove(keys.PENDING_CHAPTER_RESET);
+      }
+      return ok;
     }
     return this._lsSet(keys.PENDING_CHAPTER_RESET, JSON.stringify({
       resetMap: nextMap
@@ -529,14 +531,14 @@ export const DB = {
     const current = this.getUserData(bankId);
     const merged = mergeFromCompactPayload(current, cloudData);
     const keys = this.getActiveKeys(bankId);
-    this._blockedBanks.delete(keys.bankId);
-    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
     const storage = this._getStorage();
     if (storage) {
       const s = JSON.stringify(merged);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
       if (ok) {
+        this._blockedBanks.delete(keys.bankId);
+        if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
         this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(merged) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
       }
@@ -550,14 +552,14 @@ export const DB = {
   setFromCloud(cloudData, bankId = this.currentBankId) {
     const newUserData = snapshotFromCompactPayload(cloudData);
     const keys = this.getActiveKeys(bankId);
-    this._blockedBanks.delete(keys.bankId);
-    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
     const storage = this._getStorage();
     if (storage) {
       const s = JSON.stringify(newUserData);
       const ok = this._lsSet(keys.PROGRESS, s);
       this._lastSaveOk = ok;
       if (ok) {
+        this._blockedBanks.delete(keys.bankId);
+        if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
         this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(newUserData) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
       }
@@ -850,9 +852,13 @@ export const DB = {
       finalUserData = { answers: cleanAnswers, mistakes: cleanMistakes };
     }
 
+    const wasBlocked = this._blockedBanks.has(targetBankId);
+    const prevCurrentBlocked = this._storageWriteBlocked;
     this._blockedBanks.delete(targetBankId);
     if (targetBankId === this.currentBankId) this._storageWriteBlocked = false;
     if (!this.saveUserData(finalUserData, targetBankId)) {
+      if (wasBlocked) this._blockedBanks.add(targetBankId);
+      if (targetBankId === this.currentBankId) this._storageWriteBlocked = prevCurrentBlocked;
       this.invalidateUserDataCache(targetBankId);
       return { success: false, error: '本地存储空间已满，导入失败' };
     }

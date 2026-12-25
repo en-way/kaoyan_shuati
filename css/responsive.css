@@ -688,8 +688,8 @@
   }
 }
 
-/* ================== TABLET TRANSITION BREAKPOINT (769px ~ 1023px) ================== */
-@media (min-width: 769px) and (max-width: 1023px) {
+/* ================== TABLET TRANSITION BREAKPOINT (769px ~ 1199px) ================== */
+@media (min-width: 769px) and (max-width: 1199px) {
   .breadcrumb,
   .brand-sub,
   .header-center {
@@ -758,7 +758,9 @@
     padding: 4px 8px;
     font-size: 12px;
   }
+}
 
+@media (min-width: 769px) and (max-width: 1023px) {
   .hub-stats-bar {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
@@ -1100,6 +1102,10 @@
   .side-result-banner.is-wrong {
     background: var(--md-error-container);
     color: var(--md-on-error-container);
+  }
+  .side-result-banner.is-unanswered {
+    background: var(--md-surface-container-high);
+    color: var(--md-on-surface-variant);
   }
 
   .side-result-icon {
