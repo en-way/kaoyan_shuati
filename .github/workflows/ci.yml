@@ -243,7 +243,13 @@ jobs:
               if (bank.subjects_tree && typeof bank.subjects_tree === "object") {
                 const treeTotal = Object.values(bank.subjects_tree)
                   .flatMap(chapters => Object.values(chapters || {}))
-                  .reduce((sum, v) => sum + (typeof v === "number" ? v : (v && typeof v.total === "number" ? v.total : 0)), 0);
+                  .reduce((sum, v) => {
+                    if (typeof v === "number") return sum + v;
+                    if (v && typeof v === "object") {
+                      return sum + Object.values(v).reduce((s2, n) => s2 + (typeof n === "number" ? n : 0), 0);
+                    }
+                    return sum;
+                  }, 0);
                 if (treeTotal !== bank.total) {
                   throw new Error(`${filePath}: subjects_tree total (${treeTotal}) != bank.total (${bank.total})`);
                 }
