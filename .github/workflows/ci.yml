@@ -194,14 +194,16 @@ jobs:
             if (!catalog.defaultBankId || !Array.isArray(catalog.banks) || catalog.banks.length === 0) {
               throw new Error("Invalid data/catalog.json structure");
             }
-            const validateBank = (filePath, expectedCatalogCount, expectedShaPrefix) => {
+            const validateBank = (filePath, expectedCatalogCount, expectedShaPrefix, requireSha = false) => {
               const rawBuf = fs.readFileSync(filePath);
-              if (typeof expectedShaPrefix !== "string" || expectedShaPrefix.length < 12) {
-                throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 hex chars)`);
-              }
-              const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
-              if (!actualHex.startsWith(expectedShaPrefix)) {
-                throw new Error(`${filePath}: sha256 (${actualHex.slice(0, 12)}) != catalog sha256 (${expectedShaPrefix}); bump version & sha256 in data/catalog.json`);
+              if (requireSha || expectedShaPrefix !== undefined) {
+                if (typeof expectedShaPrefix !== "string" || expectedShaPrefix.length < 12) {
+                  throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 hex chars)`);
+                }
+                const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
+                if (!actualHex.startsWith(expectedShaPrefix)) {
+                  throw new Error(`${filePath}: sha256 (${actualHex.slice(0, 12)}) != catalog sha256 (${expectedShaPrefix}); bump version & sha256 in data/catalog.json`);
+                }
               }
               const bank = JSON.parse(rawBuf.toString("utf8"));
               if (!Array.isArray(bank.questions) || bank.questions.length !== bank.total) {
@@ -266,7 +268,7 @@ jobs:
                 throw new Error(`Catalog bank file missing: ${b.file}`);
               }
               if (!b.version) throw new Error(`Catalog bank missing version: ${b.id}`);
-              validateBank(b.file, b.questionCount, b.sha256);
+              validateBank(b.file, b.questionCount, b.sha256, true);
             }
             if (!bankIds.has(catalog.defaultBankId)) {
               throw new Error(`catalog.defaultBankId "${catalog.defaultBankId}" not found in banks`);
