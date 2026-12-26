@@ -295,7 +295,10 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.equal(/\.subject-tab:nth-child\([45]\)/.test(respCss), false, '禁止回退到受隐藏滑块干扰的 :nth-child(4/5)');
     assert.match(respCss, /@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)[\s\S]*?padding-top:\s*env\(safe-area-inset-top/);
     assert.match(html, /<meta\s+name="theme-color"\s+media="\(prefers-color-scheme:\s*light\)"/);
-    assert.match(html, /<meta\s+property="og:image"\s+content="https:\/\/kaoyan-shuati\.enway\.dpdns\.org\/icons\/icon-512\.png"/);
+    assert.match(html, /<link\s+rel="canonical"\s+href="https:\/\/kaoyan-shuati\.0000075\.xyz\/"/);
+    assert.match(html, /<meta\s+property="og:url"\s+content="https:\/\/kaoyan-shuati\.0000075\.xyz\/"/);
+    assert.match(html, /<meta\s+property="og:image"\s+content="https:\/\/kaoyan-shuati\.0000075\.xyz\/icons\/icon-512\.png"/);
+    assert.equal(html.includes('enway.dpdns.org'), false, 'index.html 不应再残留已下线域名 enway.dpdns.org');
     const pvCheck = fs.readFileSync(path.resolve('js/ui/practice-view.js'), 'utf8');
     assert.match(pvCheck, /this\.state\.isEvaluated\s*\|\|\s*mode === 'exam_review'/, 'exam_review 未作答也应高亮标准答案');
     const erCheck = fs.readFileSync(path.resolve('js/ui/explanation-renderer.js'), 'utf8');
