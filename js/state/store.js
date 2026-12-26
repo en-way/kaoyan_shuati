@@ -363,7 +363,10 @@ export const DB = {
         this._blockedBanks.add(keys.bankId);
         if (keys.bankId === this.currentBankId) this._storageWriteBlocked = true;
       }
+      return { answers: {}, mistakes: {} };
     }
+    this._blockedBanks.delete(keys.bankId);
+    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
     return { answers: {}, mistakes: {} };
   },
 
@@ -541,10 +544,10 @@ export const DB = {
         if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
         this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(merged) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+        if (cloudData && Number.isFinite(cloudData.version)) {
+          this.setCloudVersion(cloudData.version, bankId);
+        }
       }
-    }
-    if (cloudData && Number.isFinite(cloudData.version)) {
-      this.setCloudVersion(cloudData.version, bankId);
     }
     return merged;
   },
@@ -562,10 +565,10 @@ export const DB = {
         if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
         this._userDataCache[keys.bankId] = { raw: s, storage, data: cloneUserData(newUserData) };
         if (keys.LEGACY_PROGRESS) this._lsSet(keys.LEGACY_PROGRESS, s);
+        if (cloudData && Number.isFinite(cloudData.version)) {
+          this.setCloudVersion(cloudData.version, bankId);
+        }
       }
-    }
-    if (cloudData && Number.isFinite(cloudData.version)) {
-      this.setCloudVersion(cloudData.version, bankId);
     }
     return newUserData;
   },

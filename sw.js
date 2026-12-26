@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20261225_${VERSION}_27`;
+const ASSET_VER = `20261225_${VERSION}_28`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -147,7 +147,8 @@ self.addEventListener('fetch', (event) => {
         try {
           const res = await fetch(request, { cache: 'no-cache' });
           const cleaned = cleanResponse(res);
-          if (cleaned && cleaned.status === 200) {
+          const contentType = (cleaned && cleaned.headers && cleaned.headers.get('content-type')) || '';
+          if (cleaned && cleaned.status === 200 && contentType.toLowerCase().includes('json')) {
             await cache.put(request, cleaned.clone());
           }
           if (cleaned) return cleaned;
@@ -210,17 +211,27 @@ self.addEventListener('fetch', (event) => {
       .then(async (networkResponse) => {
         const cleaned = cleanResponse(networkResponse);
         if (cleaned && cleaned.status === 200) {
-          const responseClone = cleaned.clone();
           const isCatalogFetch = url.pathname.endsWith('/data/catalog.json');
-          const catalogClone = isCatalogFetch ? cleaned.clone() : null;
-          try {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, responseClone);
-          } catch (_) {}
-          if (catalogClone) {
+          if (isCatalogFetch) {
+            const contentType = (cleaned.headers && cleaned.headers.get('content-type')) || '';
+            if (contentType.toLowerCase().includes('json')) {
+              const catalogClone = cleaned.clone();
+              const responseClone = cleaned.clone();
+              try {
+                const freshCatalog = await catalogClone.json();
+                if (freshCatalog && Array.isArray(freshCatalog.banks)) {
+                  const cache = await caches.open(CACHE_NAME);
+                  await cache.put(request, responseClone);
+                  // 非阻塞清理旧题库缓存，避免拖慢 catalog.json 返回
+                  Promise.resolve().then(() => pruneStaleBankCache(freshCatalog)).catch(() => {});
+                }
+              } catch (_) {}
+            }
+          } else {
+            const responseClone = cleaned.clone();
             try {
-              const freshCatalog = await catalogClone.json();
-              await pruneStaleBankCache(freshCatalog);
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put(request, responseClone);
             } catch (_) {}
           }
         }

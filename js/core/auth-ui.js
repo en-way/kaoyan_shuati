@@ -336,6 +336,7 @@ export function createAuthUiMethods(getApp) {
         if (isDifferentUser) {
           this.setCrossAccountBlocked(true);
         }
+        if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
         this.setSession(data.token, data.user);
         this.closeAuthModal();
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());
@@ -369,6 +370,7 @@ export function createAuthUiMethods(getApp) {
       if (isDifferentUser) {
         this.setCrossAccountBlocked(true);
         this._clearUploadQueue();
+        if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
         this.purgeBankSyncMeta({
           clearActiveProgress: false,
           clearOtherBanksProgress: false,
@@ -386,7 +388,7 @@ export function createAuthUiMethods(getApp) {
           bankId: hydrationBankId,
           forceFull: true,
           throwOnError: true,
-          allowOverwriteDirty: true,
+          allowOverwriteDirty: isDifferentUser,
           clearOtherBanksOnSuccess: isDifferentUser
         });
         downloadOk = true;
@@ -419,6 +421,7 @@ export function createAuthUiMethods(getApp) {
           danger: true
         });
         if (shouldClear) {
+          if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
           this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
           DB.setFromCloud({ answers: {}, mistakes: {}, version: 1, updatedAt: 0 });
           safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, user.id);
@@ -467,11 +470,13 @@ export function createAuthUiMethods(getApp) {
           throw new Error(parsed.error || data.error || '注册失败');
         }
 
+        this.setCrossAccountBlocked(true);
+        this._clearUploadQueue();
+        if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
         this.setSession(data.token, data.user);
         this.closeAuthModal();
 
         this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
-        this.setCrossAccountBlocked(false);
         const keys = this.getActiveSyncKeys();
         const serverTs = Number.isFinite(data.updatedAt) && data.updatedAt > 0 ? data.updatedAt : Date.now();
         DB.setFromCloud({ answers: {}, mistakes: {}, version: 1, updatedAt: serverTs });
@@ -479,6 +484,7 @@ export function createAuthUiMethods(getApp) {
           App.showToast('⚠️ 注册成功，但本地存储空间已满，进度暂未落盘', 'warning', 4500);
         }
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+        this.setCrossAccountBlocked(false);
         this.lastSyncTime = serverTs;
         safeStorageSet(keys.LAST_SYNC_TIME, this.lastSyncTime);
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());

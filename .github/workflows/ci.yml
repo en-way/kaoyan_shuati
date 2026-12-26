@@ -105,8 +105,8 @@ jobs:
             console.log(`[ASSET_VERSION OK] ${cfgVer} synced across config.js, sw.js, index.html (${htmlVers.length} refs)`);
 
             // 2. CSP inline script SHA-256 exact parity
-            const inlineScripts = [...html.matchAll(/<script(\s+[^>]*)?>([\s\S]*?)<\/script>/g)]
-              .filter(m => !/\ssrc=/i.test(m[1] || ""))
+            const inlineScripts = [...html.matchAll(/<script(?:[\s/]([^>]*)?)?>([\s\S]*?)<\/script>/gi)]
+              .filter(m => !/(?:^|[\s/])src\s*=/i.test(m[1] || ""))
               .map(m => m[2]);
             for (const body of inlineScripts) {
               const digest = "sha256-" + crypto.createHash("sha256").update(body, "utf8").digest("base64");
@@ -197,7 +197,7 @@ jobs:
             const validateBank = (filePath, expectedCatalogCount, expectedShaPrefix, requireSha = false) => {
               const rawBuf = fs.readFileSync(filePath);
               if (requireSha || expectedShaPrefix !== undefined) {
-                if (typeof expectedShaPrefix !== "string" || expectedShaPrefix.length < 12) {
+                if (typeof expectedShaPrefix !== "string" || !/^[0-9a-f]{12,64}$/.test(expectedShaPrefix)) {
                   throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 hex chars)`);
                 }
                 const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");

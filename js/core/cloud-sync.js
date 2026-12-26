@@ -123,6 +123,13 @@ export function createCloudSyncMethods(getApp) {
             if (isActiveProgressKey ? clearActiveProgress : clearOtherBanksProgress) {
               localStorage.removeItem(k);
               removedAnyProgress = true;
+              if (DB._blockedBanks && typeof DB._blockedBanks.delete === 'function') {
+                const removedBankId = k.startsWith('kaoyan_progress_')
+                  ? k.slice('kaoyan_progress_'.length)
+                  : KY_CONFIG.DEFAULT_BANK_ID;
+                DB._blockedBanks.delete(removedBankId);
+                if (removedBankId === DB.currentBankId) DB._storageWriteBlocked = false;
+              }
             }
           }
         }
@@ -204,6 +211,8 @@ export function createCloudSyncMethods(getApp) {
           this.isNetworkWeak = false;
           this._crossAccountBlocked = false;
           this._clearUploadQueue();
+          if (DB._blockedBanks && typeof DB._blockedBanks.clear === 'function') DB._blockedBanks.clear();
+          DB._storageWriteBlocked = false;
           if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
           this.renderAuthUI();
           if (App && typeof App.refreshActiveViewData === 'function') {
@@ -388,6 +397,7 @@ export function createCloudSyncMethods(getApp) {
       this.token = null;
       this.currentUser = null;
       this._clearUploadQueue();
+      if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.TOKEN);
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.USER_INFO);
       this._lsRemove(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK);
@@ -401,6 +411,7 @@ export function createCloudSyncMethods(getApp) {
     async handleUserDeleted() {
       const App = getApp();
       this._clearUploadQueue();
+      if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
       const shouldPurge = await App.showConfirm({
         title: '账号云端状态异常',
         message: '您的账号在云端已被注销或不存在。\n\n如需完整保留当前做题记录并转为离线访客模式，请点击「保留本地继续离线」；如确认清空本机所有答题缓存，请点击「清空本地缓存」。',
@@ -628,6 +639,7 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      const startToken = this.token;
       const bankId = targetBankId || DB.currentBankId;
       if (this.isCrossAccountBlocked()) {
         if (!isSilent && App && typeof App.showToast === 'function') {
@@ -668,6 +680,9 @@ export function createCloudSyncMethods(getApp) {
           danger: false
         });
         if (!ok) return;
+        if (!this.token || this.token !== startToken || this.isCrossAccountBlocked()) {
+          return;
+        }
       }
 
       if (this.isSyncing) {
@@ -679,6 +694,7 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      const isUploadStale = () => !this.token || this.token !== startToken || this.isCrossAccountBlocked();
       let nextQueuedBankId = null;
       try {
         this.isSyncing = true;
@@ -715,7 +731,7 @@ export function createCloudSyncMethods(getApp) {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${this.token}`
+                'Authorization': `Bearer ${startToken}`
               },
               body: JSON.stringify(bodyObj)
             },
@@ -734,7 +750,9 @@ export function createCloudSyncMethods(getApp) {
         const MAX_CONFLICT_RETRIES = 3;
 
         for (let conflictAttempt = 0; conflictAttempt <= MAX_CONFLICT_RETRIES; conflictAttempt++) {
+          if (isUploadStale()) return;
           res = await doPost(compactData, expectedVersion, shouldOverwrite, chapterReset);
+          if (isUploadStale()) return;
 
           if (res.status === 401) {
             this.handleSessionExpired(isSilent);
@@ -742,6 +760,7 @@ export function createCloudSyncMethods(getApp) {
           }
           parsed = await KyApi.parseResponse(res);
           data = parsed.data;
+          if (isUploadStale()) return;
 
           if (res.status === 404 && parsed.code === 'USER_DELETED') {
             await this.handleUserDeleted();
@@ -769,6 +788,7 @@ export function createCloudSyncMethods(getApp) {
           break;
         }
 
+        if (isUploadStale()) return;
         if (!parsed.ok) {
           throw new Error(parsed.error || (data && data.error) || '上传保存失败');
         }
@@ -786,7 +806,7 @@ export function createCloudSyncMethods(getApp) {
             this._applyLocalChapterReset(bankId, chapterReset);
           }
         }
-        if (Number.isFinite(data.version)) {
+        if (Number.isFinite(data.version) && (shouldOverwrite || !(data.answers && data.mistakes) || DB.wasLastSaveOk())) {
           DB.setCloudVersion(data.version, bankId);
         }
 
@@ -957,11 +977,13 @@ export function createCloudSyncMethods(getApp) {
           throw new Error(parsed.error || data.error || '从云端下载失败');
         }
 
-        if (Number.isFinite(data.version)) {
-          DB.setCloudVersion(data.version, bankId);
-        }
-
         if (data.notModified) {
+          if (clearOtherBanksOnSuccess) {
+            throw new Error('跨账号切换需要完整拉取云端进度，请稍后重试');
+          }
+          if (Number.isFinite(data.version)) {
+            DB.setCloudVersion(data.version, bankId);
+          }
           if (!this.isCrossAccountBlocked()) {
             this.setCrossAccountBlocked(false);
             if (!this._lsGet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID) && this.currentUser && this.currentUser.id) {
@@ -978,6 +1000,7 @@ export function createCloudSyncMethods(getApp) {
           return;
         }
 
+        if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
         // 静默下载遇到本地未同步脏数据时改为双向合并，避免无提示抹除用户离线答题记录
         const shouldMerge = isSilent && isBankDirty && !allowOverwriteDirty;
         if (shouldMerge) {

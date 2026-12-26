@@ -407,6 +407,7 @@ export const hubViewMethods = {
       }
       return;
     }
+    if (typeof this.clearPendingMasterTimers === 'function') this.clearPendingMasterTimers();
     if ((this.state.currentPart === part && this.state.currentChapter === chapter) || this.state.practiceMode === 'mistakes_only') {
       this.state.questions = [];
       this.state.currentIndex = 0;

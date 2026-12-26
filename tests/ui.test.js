@@ -287,8 +287,9 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(html, /hardwareConcurrency<=2\|\|navigator\.deviceMemory<=2/);
 
     const respCss = fs.readFileSync(path.resolve('css/responsive.css'), 'utf8');
-    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1199px\)[\s\S]*?\.breadcrumb[\s\S]*?\.header-center/, '1024px-1199px 应隐藏 .breadcrumb 和 .header-center 防止顶栏截断');
-    assert.match(respCss, /@media\s*\(min-width:\s*1024px\)\s*and\s*\(max-width:\s*1280px\)/, '不应存在 1024px 断点空档');
+    assert.match(respCss, /@media\s*\(min-width:\s*769px\)\s*and\s*\(max-width:\s*1199px\)[\s\S]*?\.breadcrumb[\s\S]*?\.header-center/, '769px-1199px 应隐藏 .breadcrumb 和 .header-center 防止顶栏截断');
+    assert.match(respCss, /@media\s*\(min-width:\s*1200px\)\s*and\s*\(max-width:\s*1280px\)[\s\S]*?#themeToggleText/, '1200px-1280px 应与 769px-1199px 无重叠并隐藏 #themeToggleText');
+    assert.equal(/\.chapters-grid\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/.test(respCss), false, '不应保留被覆盖的 2 列死规则');
     assert.match(respCss, /\.side-result-banner\.is-unanswered/, '桌面侧栏未作答横幅应使用中性样式');
     assert.match(respCss, /\.subject-tabs\s*\{[^}]*grid-auto-flow:\s*row/, '移动端 .subject-tabs 必须重置为 grid-auto-flow: row');
     assert.match(respCss, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(84px,\s*1fr\)\)/);
@@ -309,6 +310,7 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(mvCheck, /clearPendingMasterTimers\s*\(/, '应提供 clearPendingMasterTimers 清理挂起定时器');
     const swCheck = fs.readFileSync(path.resolve('sw.js'), 'utf8');
     assert.match(swCheck, /shellCache\.match\('\/'\)/, 'sw.js fallbackRoot 应限定 shellCache');
+    assert.match(swCheck, /contentType\.toLowerCase\(\)\.includes\('json'\)/, 'sw.js 缓存题库/目录 JSON 前应校验 content-type');
     assert.match(swCheck, /pruneStaleBankCache\(freshCatalog\)/, 'sw.js 应直接使用新拉取的 catalog JSON 清理过期题库缓存');
     assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);

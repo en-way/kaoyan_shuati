@@ -484,10 +484,14 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
     });
     assert.equal(nonCanonMethodRes.status, 404);
 
-    // 5. 非法 IPv4-mapped 八位组不应直接透传
+    // 5. 非法 IPv4-mapped 八位组不应直接透传，合法前导零应归一化
     assert.notEqual(
       getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '::ffff:999.0.0.1' } })),
       '999.0.0.1'
+    );
+    assert.equal(
+      getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '::ffff:001.002.003.004' } })),
+      '1.2.3.4'
     );
 
     // 6. reset-password 提交后清理失败仍应返回 200 和 JWT

@@ -57,9 +57,9 @@ export function getItemTime(item, now = Date.now()) {
   if (Array.isArray(item)) return clampItemTime(Number.isFinite(item[2]) ? item[2] : 0, now);
   if (typeof item === 'object') {
     if (Number.isFinite(item.time) && item.time > 0) return clampItemTime(item.time, now);
-    if (item.time && !isNaN(Date.parse(item.time))) return clampItemTime(Date.parse(item.time), now);
-    if (item.updated_at && !isNaN(Date.parse(item.updated_at))) return clampItemTime(Date.parse(item.updated_at), now);
-    if (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time))) return clampItemTime(Date.parse(item.last_wrong_time), now);
+    if (typeof item.time === 'string' && !isNaN(Date.parse(item.time))) return clampItemTime(Date.parse(item.time), now);
+    if (typeof item.updated_at === 'string' && !isNaN(Date.parse(item.updated_at))) return clampItemTime(Date.parse(item.updated_at), now);
+    if (typeof item.last_wrong_time === 'string' && !isNaN(Date.parse(item.last_wrong_time))) return clampItemTime(Date.parse(item.last_wrong_time), now);
   }
   return 0;
 }
@@ -76,7 +76,11 @@ export function toCompactAnswer(item, now = Date.now()) {
   }
   const choice = normalizeChoice(item.choice !== undefined ? item.choice : item.selected);
   const isCorr = (item.is_correct === true || item.correct === true) ? 1 : ((item.is_correct === false || item.correct === false) ? 0 : -1);
-  const rawTime = (Number.isFinite(item.time) && item.time > 0) ? item.time : (item.time && !isNaN(Date.parse(item.time)) ? Date.parse(item.time) : (item.updated_at && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
+  const rawTime = (Number.isFinite(item.time) && item.time > 0)
+    ? item.time
+    : (typeof item.time === 'string' && !isNaN(Date.parse(item.time))
+      ? Date.parse(item.time)
+      : (typeof item.updated_at === 'string' && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
   const time = clampItemTime(rawTime, now);
   const isFlagged = (item.is_flagged || item.flagged) ? 1 : 0;
   return [choice, isCorr, time, isFlagged];
@@ -100,9 +104,9 @@ export function toCompactMistake(item, now = Date.now()) {
   const lastChoice = normalizeChoice(item.lastChoice !== undefined ? item.lastChoice : item.last_selected);
   const rawTime = (Number.isFinite(item.time) && item.time > 0)
     ? item.time
-    : (item.time && !isNaN(Date.parse(item.time))
+    : (typeof item.time === 'string' && !isNaN(Date.parse(item.time))
       ? Date.parse(item.time)
-      : (item.last_wrong_time && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
+      : (typeof item.last_wrong_time === 'string' && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
   const time = clampItemTime(rawTime, now);
   const mastered = item.mastered ? 1 : 0;
   return [Math.min(Math.max(1, rawCount), MAX_MISTAKE_COUNT), lastChoice, time, mastered];
@@ -204,8 +208,14 @@ export async function onRequestPost(context) {
     const body = await readJsonBody(request, MAX_SYNC_BODY_BYTES);
     await ensureMultiBankSchema(env.DB);
     const url = new URL(request.url);
-    const bodyBankId = (body && typeof body.bankId === 'string') ? body.bankId.trim() : '';
-    const rawBankId = bodyBankId !== '' ? bodyBankId : url.searchParams.get('bankId');
+    let rawBankId;
+    if (body && body.bankId !== undefined && body.bankId !== null) {
+      rawBankId = typeof body.bankId === 'string'
+        ? (body.bankId.trim() !== '' ? body.bankId.trim() : url.searchParams.get('bankId'))
+        : body.bankId;
+    } else {
+      rawBankId = url.searchParams.get('bankId');
+    }
     const bankId = resolveBankId(rawBankId);
 
     const {

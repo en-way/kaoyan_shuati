@@ -657,12 +657,22 @@ export const modalMethods = {
     try {
       previewParsed = JSON.parse(rawText);
     } catch (_) {}
-    const backupBankId = (previewParsed && typeof previewParsed.bankId === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(previewParsed.bankId))
+    if (!previewParsed || typeof previewParsed !== 'object' || Array.isArray(previewParsed)) {
+      clearInput();
+      this.showToast('❌ 备份文件格式无效（非合法 JSON 对象）', 'error');
+      return;
+    }
+    const backupBankId = (typeof previewParsed.bankId === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(previewParsed.bankId))
       ? previewParsed.bankId
       : DB.currentBankId;
-    const backupAnswerCount = (previewParsed && previewParsed.answers && typeof previewParsed.answers === 'object' && !Array.isArray(previewParsed.answers))
+    const backupAnswerCount = (previewParsed.answers && typeof previewParsed.answers === 'object' && !Array.isArray(previewParsed.answers))
       ? Object.keys(previewParsed.answers).length
       : -1;
+    if (backupAnswerCount < 0) {
+      clearInput();
+      this.showToast('❌ 备份文件缺少有效的 answers 答题记录对象', 'error');
+      return;
+    }
     const backupMistakeCount = (previewParsed && previewParsed.mistakes && typeof previewParsed.mistakes === 'object' && !Array.isArray(previewParsed.mistakes))
       ? Object.keys(previewParsed.mistakes).length
       : 0;

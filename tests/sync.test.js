@@ -700,5 +700,29 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
     });
     assert.equal(wsRes.status, 200);
     assert.equal((await wsRes.json()).bankId, '2027_1000');
+
+    // Round 4: 非字符串 body.bankId (123 / {}) 必须返回 400 INVALID_BANK_ID，不得静默回退
+    for (const badBankId of [123, {}, ['2027_1000'], true]) {
+      const badRes = await onRequestPost({
+        request: new Request('https://kaoyan.test/api/progress/sync?bankId=2027_1000', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ bankId: badBankId, answers: {}, mistakes: {} })
+        }),
+        env: testEnv
+      });
+      assert.equal(badRes.status, 400, `bankId=${JSON.stringify(badBankId)} 应返回 400`);
+      assert.equal((await badRes.json()).code, 'INVALID_BANK_ID');
+    }
+
+    // Round 4: 负数数字 time (-1) 不得被 Date.parse(-1) 解析为 2001 年，应回退 last_wrong_time
+    const negCompact = toCompactMistake({
+      wrong_count: 1,
+      last_selected: ['A'],
+      time: -1,
+      last_wrong_time: '2026-06-01T00:00:00.000Z',
+      mastered: false
+    }, isoTs + 10000);
+    assert.equal(negCompact[2], isoTs);
   });
 });

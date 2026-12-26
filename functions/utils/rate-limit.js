@@ -18,7 +18,7 @@ function normalizeIpv6Prefix(raw) {
     const octets = v4.split('.').map(n => parseInt(n, 10));
     const isValidV4 = octets.length === 4 && octets.every(n => n >= 0 && n <= 255);
     if (isValidV4 && /^(::ffff:|0:0:0:0:0:ffff:|0{1,4}(:0{1,4}){4}:ffff:)$/.test(prefix)) {
-      return v4;
+      return octets.join('.');
     }
     if (isValidV4) {
       const h1 = ((octets[0] << 8) | octets[1]).toString(16);

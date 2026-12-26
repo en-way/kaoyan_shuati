@@ -274,18 +274,29 @@ describe('js/state/store.js 多题库状态隔离与 v37 旧数据无损迁移',
         removeItem: (k) => mockStorage.removeItem(k)
       };
       DB._customStorage = failWriteStorage;
-      DB.setFromCloud({ answers: {}, mistakes: {}, version: 1 }, '2027_1000');
+      DB.setCloudVersion(2, '2027_1000'); // failWriteStorage ignores setItem
+      DB._customStorage = mockStorage;
+      DB.setCloudVersion(2, '2027_1000');
+      DB._customStorage = failWriteStorage;
+      DB.setFromCloud({ answers: {}, mistakes: {}, version: 9 }, '2027_1000');
       assert.equal(DB._blockedBanks.has('2027_1000'), true);
-      DB.mergeFromCompact({ answers: {}, mistakes: {}, version: 1 }, '2027_1000');
+      assert.equal(DB.getCloudVersion('2027_1000'), 2);
+      DB.mergeFromCompact({ answers: {}, mistakes: {}, version: 10 }, '2027_1000');
       assert.equal(DB._blockedBanks.has('2027_1000'), true);
+      assert.equal(DB.getCloudVersion('2027_1000'), 2);
 
       // 4. importBackupPayload 写入失败时应恢复原有隔离标记
       const impFail = DB.importBackupPayload({ bankId: '2027_1000', answers: {}, mistakes: {} }, '2027_1000');
       assert.equal(impFail.success, false);
       assert.equal(DB._blockedBanks.has('2027_1000'), true);
 
-      // 5. addPendingChapterReset 超 2000 题升格 overwrite 若写入失败，应保留原有 resetMap
+      // 5. 损坏进度键被外部删除后，getUserData(!raw) 应自动解除 _blockedBanks
       DB._customStorage = mockStorage;
+      mockStorage.removeItem('kaoyan_progress_2027_1000');
+      DB.getUserData('2027_1000');
+      assert.equal(DB._blockedBanks.has('2027_1000'), false);
+
+      // 6. addPendingChapterReset 超 2000 题升格 overwrite 若写入失败，应保留原有 resetMap
       DB.addPendingChapterReset(['Q_KEEP'], '2028_empty', 12345);
       DB._customStorage = failWriteStorage;
       const manyQids = Array.from({ length: 2005 }, (_, i) => `Q_${i}`);

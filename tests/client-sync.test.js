@@ -432,4 +432,78 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
     mockStorage.removeItem('kaoyan_cross_account_blocked_2027');
     assert.equal(auth.isCrossAccountBlocked(), true);
   });
+
+  it('回归(Round 4): 在途 uploadToCloud 遇 409 重试切号立即中止；同账号重登保留离线记录；notModified 切号拒收；跨标签登出清 _blockedBanks', async () => {
+    const auth = createAuthController(() => mockApp);
+
+    // 1. uploadToCloud 遇 409 期间若切号，绝不能用新 token 重试 POST
+    auth.setSession('tok-old', { id: 'u1', username: 'u1', nickname: 'U1' });
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'u1');
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({
+      answers: { Q_0001: { selected: ['A'], is_correct: true, time: 1000 } },
+      mistakes: {}
+    }));
+    DB.invalidateUserDataCache();
+    auth.isDirty = true;
+    const seenAuthHeaders = [];
+    globalThis.fetch = async (url, opts) => {
+      seenAuthHeaders.push(opts.headers.Authorization);
+      // 模拟在第一次请求期间用户切换为 u2
+      auth.setSession('tok-new', { id: 'u2', username: 'u2', nickname: 'U2' });
+      auth.setCrossAccountBlocked(true);
+      return new Response(JSON.stringify({
+        success: false,
+        code: 'VERSION_CONFLICT',
+        version: 2,
+        answers: {},
+        mistakes: {}
+      }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+    };
+    await auth.uploadToCloud(true, '2027_1000');
+    assert.deepEqual(seenAuthHeaders, ['Bearer tok-old']);
+
+    // 2. 同账号重登 (isDifferentUser === false) 时本地离线未同步记录应双向合并保留
+    auth.setCrossAccountBlocked(false);
+    auth.setSession('tok-u1', { id: 'u1', username: 'u1', nickname: 'U1' });
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'u1');
+    mockStorage.setItem('kaoyan_is_dirty_2027', '1');
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({
+      answers: { Q_LOCAL: { selected: ['B'], is_correct: true, time: 8000 } },
+      mistakes: {}
+    }));
+    DB.invalidateUserDataCache();
+    auth.isDirty = true;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      success: true,
+      version: 5,
+      answers: { Q_CLOUD: ['C', 1, 5000, 0] },
+      mistakes: {},
+      updatedAt: 5000
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await auth._hydrateAfterAuth({ id: 'u1', username: 'u1', nickname: 'U1' }, false, '[Test]');
+    const merged = DB.getUserData('2027_1000');
+    assert.ok(merged.answers.Q_LOCAL, '离线答题记录应被保留');
+    assert.ok(merged.answers.Q_CLOUD, '云端记录应被合并');
+
+    // 3. 切号下载若收到 notModified 必须抛出异常而不是误领旧账号数据
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      success: true,
+      notModified: true,
+      version: 5
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await assert.rejects(() => auth.downloadFromCloud(true, {
+      bankId: '2027_1000',
+      forceFull: true,
+      throwOnError: true,
+      allowOverwriteDirty: true,
+      clearOtherBanksOnSuccess: true
+    }));
+
+    // 4. 跨标签页登出 (TOKEN -> null) 应清理 DB._blockedBanks
+    DB._blockedBanks.add('2027_1000');
+    DB._storageWriteBlocked = true;
+    auth.handleStorageEvent({ key: 'kaoyan_jwt_token_2027', newValue: null });
+    assert.equal(DB._blockedBanks.size, 0);
+    assert.equal(DB._storageWriteBlocked, false);
+  });
 });

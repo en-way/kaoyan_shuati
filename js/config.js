@@ -2,7 +2,7 @@
  * 前端统一配置模块 (ES Module + 全局 window.KY_CONFIG 双向兼容)
  */
 export const APP_VERSION = 'v38';
-export const ASSET_VERSION = `20261225_${APP_VERSION}_27`;
+export const ASSET_VERSION = `20261225_${APP_VERSION}_28`;
 export const DEFAULT_BANK_ID = '2027_1000';
 export const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 

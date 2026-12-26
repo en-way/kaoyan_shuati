@@ -772,10 +772,11 @@
   }
 }
 
-/* ================== MEDIUM DESKTOP BREAKPOINT (1024px ~ 1280px) ================== */
-@media (min-width: 1024px) and (max-width: 1280px) {
+/* ================== MEDIUM DESKTOP BREAKPOINT (1200px ~ 1280px) ================== */
+@media (min-width: 1200px) and (max-width: 1280px) {
   .brand-sub,
-  .timer-label {
+  .timer-label,
+  #themeToggleText {
     display: none !important;
   }
 
@@ -795,6 +796,8 @@
 
   .header-right {
     gap: 6px;
+    min-width: 0;
+    flex-shrink: 1;
   }
 
   .crumb-active {
@@ -829,11 +832,6 @@
 
   .user-nickname {
     max-width: 64px;
-  }
-
-  #viewHub .chapters-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
   }
 }
 
