@@ -105,8 +105,14 @@ jobs:
             console.log(`[ASSET_VERSION OK] ${cfgVer} synced across config.js, sw.js, index.html (${htmlVers.length} refs)`);
 
             // 2. CSP inline script SHA-256 exact parity
-            const inlineScripts = [...html.matchAll(/<script(?:[\s/]([^>]*)?)?>([\s\S]*?)<\/script>/gi)]
-              .filter(m => !/(?:^|[\s/])src\s*=/i.test(m[1] || ""))
+            const inlineScripts = [...html.matchAll(/<script(?:[\s/]([^>]*)?)?>([\s\S]*?)<\/script\s*>/gi)]
+              .filter(m => {
+                const attrs = m[1] || "";
+                const unquoted = attrs.replace(/"[^"]*"|\x27[^\x27]*\x27/g, " ");
+                if (/(?:^|[\s/])src\s*=/i.test(unquoted)) return false;
+                if (/type\s*=\s*["\x27]?\s*application\/ld\+json/i.test(attrs)) return false;
+                return true;
+              })
               .map(m => m[2]);
             for (const body of inlineScripts) {
               const digest = "sha256-" + crypto.createHash("sha256").update(body, "utf8").digest("base64");
@@ -198,7 +204,7 @@ jobs:
               const rawBuf = fs.readFileSync(filePath);
               if (requireSha || expectedShaPrefix !== undefined) {
                 if (typeof expectedShaPrefix !== "string" || !/^[0-9a-f]{12,64}$/.test(expectedShaPrefix)) {
-                  throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 hex chars)`);
+                  throw new Error(`${filePath}: missing catalog sha256 prefix (>=12 lowercase hex chars)`);
                 }
                 const actualHex = crypto.createHash("sha256").update(rawBuf).digest("hex");
                 if (!actualHex.startsWith(expectedShaPrefix)) {

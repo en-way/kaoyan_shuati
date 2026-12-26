@@ -499,11 +499,110 @@ describe('前端云同步控制器 (cloud-sync.js + auth-ui.js) 状态机与并�
       clearOtherBanksOnSuccess: true
     }));
 
-    // 4. 跨标签页登出 (TOKEN -> null) 应清理 DB._blockedBanks
+    // 4. 跨标签页登出 (TOKEN -> null) 应仅清理进度键已不存在的 _blockedBanks 条目
+    mockStorage.setItem('kaoyan_progress_2028_corrupt', '{bad-json');
+    mockStorage.removeItem('kaoyan_progress_2027_1000');
+    mockStorage.removeItem('quiz_user_data_2027');
     DB._blockedBanks.add('2027_1000');
+    DB._blockedBanks.add('2028_corrupt');
     DB._storageWriteBlocked = true;
     auth.handleStorageEvent({ key: 'kaoyan_jwt_token_2027', newValue: null });
-    assert.equal(DB._blockedBanks.size, 0);
+    assert.equal(DB._blockedBanks.has('2027_1000'), false);
+    assert.equal(DB._blockedBanks.has('2028_corrupt'), true);
     assert.equal(DB._storageWriteBlocked, false);
+    DB._blockedBanks.clear();
+  });
+
+  it('回归(Round 5): 同账号重登保留离线清空/重置意图；downloadFromCloud 遇切号立即中止；uploadToCloud 合并失败抛错', async () => {
+    const auth = createAuthController(() => mockApp);
+
+    // 1. 离线 resetLocalData (PENDING_OVERWRITE=true) 后同账号重登不应复活云端数据
+    auth.setSession('tok-u1', { id: 'u1', username: 'u1', nickname: 'U1' });
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'u1');
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({ answers: {}, mistakes: {} }));
+    mockStorage.setItem('kaoyan_is_dirty_2027', '1');
+    DB.setPendingOverwrite(true, '2027_1000');
+    DB.invalidateUserDataCache();
+    auth.isDirty = true;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      success: true,
+      version: 8,
+      answers: { Q_OLD: ['A', 1, 5000, 0] },
+      mistakes: {},
+      updatedAt: 5000
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await auth._hydrateAfterAuth({ id: 'u1', username: 'u1', nickname: 'U1' }, false, '[Test]');
+    assert.equal(DB.getUserData('2027_1000').answers.Q_OLD, undefined);
+    assert.equal(DB.hasPendingOverwrite('2027_1000'), true);
+    DB.setPendingOverwrite(false, '2027_1000');
+
+    // 2. 离线章节重置 (PENDING_CHAPTER_RESET) 后同账号重登不应复活已重置题目
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({
+      answers: { Q_KEEP: { selected: ['B'], is_correct: true, time: 6000 } },
+      mistakes: {}
+    }));
+    DB.addPendingChapterReset(['Q_RESET'], '2027_1000', 7000);
+    DB.invalidateUserDataCache();
+    auth.isDirty = true;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      success: true,
+      version: 9,
+      answers: { Q_RESET: ['A', 1, 5000, 0], Q_CLOUD: ['C', 1, 5000, 0] },
+      mistakes: {},
+      updatedAt: 5000
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    await auth._hydrateAfterAuth({ id: 'u1', username: 'u1', nickname: 'U1' }, false, '[Test]');
+    const afterResetMerge = DB.getUserData('2027_1000');
+    assert.equal(afterResetMerge.answers.Q_RESET, undefined);
+    assert.ok(afterResetMerge.answers.Q_CLOUD);
+    assert.ok(afterResetMerge.answers.Q_KEEP);
+    DB.clearPendingChapterReset('2027_1000');
+
+    // 3. downloadFromCloud 在途期间切换/注册新账号 u2，旧响应必须被丢弃
+    auth.setSession('tok-u1-dl', { id: 'u1', username: 'u1', nickname: 'U1' });
+    mockStorage.setItem('kaoyan_progress_2027_1000', JSON.stringify({ answers: {}, mistakes: {} }));
+    DB.invalidateUserDataCache();
+    globalThis.fetch = async () => {
+      auth.setSession('tok-u2', { id: 'u2', username: 'u2', nickname: 'U2' });
+      return new Response(JSON.stringify({
+        success: true,
+        version: 10,
+        answers: { Q_U1_LEAK: ['D', 1, 9000, 0] },
+        mistakes: {},
+        updatedAt: 9000
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    await auth.downloadFromCloud(true, { bankId: '2027_1000', forceFull: true, allowOverwriteDirty: true });
+    assert.equal(DB.getUserData('2027_1000').answers.Q_U1_LEAK, undefined);
+
+    // 4. uploadToCloud 合并写入失败时应抛出异常，不能被 _applyLocalChapterReset 掩盖
+    auth.setSession('tok-u2', { id: 'u2', username: 'u2', nickname: 'U2' });
+    auth.setCrossAccountBlocked(false);
+    mockStorage.setItem('kaoyan_data_owner_user_id_2027', 'u2');
+    DB.setCloudVersion(1, '2027_1000');
+    DB.addPendingChapterReset(['Q_R'], '2027_1000', 8000);
+    auth.isDirty = true;
+    const origSetItem = mockStorage.setItem.bind(mockStorage);
+    let failMergeOnce = true;
+    mockStorage.setItem = (k, v) => {
+      if (k === 'kaoyan_progress_2027_1000' && failMergeOnce) {
+        failMergeOnce = false;
+        throw new Error('QuotaExceededError');
+      }
+      return origSetItem(k, v);
+    };
+    try {
+      globalThis.fetch = async () => new Response(JSON.stringify({
+        success: true,
+        version: 12,
+        answers: { Q_R: ['A', 1, 5000, 0], Q_BIG: ['B', 1, 5000, 0] },
+        mistakes: {},
+        updatedAt: 5000
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      await auth.uploadToCloud(true, '2027_1000');
+      assert.equal(DB.getCloudVersion('2027_1000'), 1, '合并失败时云端版本号不应推进');
+    } finally {
+      mockStorage.setItem = origSetItem;
+    }
   });
 });

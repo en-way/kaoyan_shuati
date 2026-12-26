@@ -96,6 +96,16 @@ export const DB = {
     }
   },
 
+  _lsGetStrict(key) {
+    try {
+      const storage = this._getStorage();
+      if (!storage) return { ok: false, value: null };
+      return { ok: true, value: storage.getItem(key) };
+    } catch (_) {
+      return { ok: false, value: null };
+    }
+  },
+
   _lsSet(key, val) {
     try {
       const storage = this._getStorage();
@@ -333,8 +343,12 @@ export const DB = {
     this.migrateLegacyStorageIfNeeded();
     const keys = this.getActiveKeys(bankId);
 
-    const raw = this._lsGet(keys.PROGRESS)
-      || (keys.LEGACY_PROGRESS ? this._lsGet(keys.LEGACY_PROGRESS) : null);
+    const progRes = this._lsGetStrict(keys.PROGRESS);
+    const legacyRes = (!progRes.value && keys.LEGACY_PROGRESS)
+      ? this._lsGetStrict(keys.LEGACY_PROGRESS)
+      : { ok: true, value: null };
+    const raw = progRes.value || legacyRes.value;
+    const readFailed = !progRes.ok || (!progRes.value && keys.LEGACY_PROGRESS && !legacyRes.ok);
 
     if (raw) {
       const cached = this._userDataCache[keys.bankId];
@@ -365,8 +379,10 @@ export const DB = {
       }
       return { answers: {}, mistakes: {} };
     }
-    this._blockedBanks.delete(keys.bankId);
-    if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
+    if (!readFailed) {
+      this._blockedBanks.delete(keys.bankId);
+      if (keys.bankId === this.currentBankId) this._storageWriteBlocked = false;
+    }
     return { answers: {}, mistakes: {} };
   },
 
@@ -548,6 +564,8 @@ export const DB = {
           this.setCloudVersion(cloudData.version, bankId);
         }
       }
+    } else {
+      this._lastSaveOk = false;
     }
     return merged;
   },
@@ -569,6 +587,8 @@ export const DB = {
           this.setCloudVersion(cloudData.version, bankId);
         }
       }
+    } else {
+      this._lastSaveOk = false;
     }
     return newUserData;
   },

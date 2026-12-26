@@ -493,6 +493,13 @@ describe('Auth / Reset-Password / Admin 安全、限流与 Token 吊销集成测
       getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': '::ffff:001.002.003.004' } })),
       '1.2.3.4'
     );
+    for (const v4Mapped of ['0::ffff:1.2.3.4', '::0:ffff:1.2.3.4', '0:0::ffff:1.2.3.4', '::0:0:0:ffff:1.2.3.4']) {
+      assert.equal(
+        getClientIp(new Request('https://kaoyan.test/x', { headers: { 'cf-connecting-ip': v4Mapped } })),
+        '1.2.3.4',
+        `${v4Mapped} should normalize to 1.2.3.4`
+      );
+    }
 
     // 6. reset-password 提交后清理失败仍应返回 200 和 JWT
     await registerPost({

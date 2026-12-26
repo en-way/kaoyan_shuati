@@ -95,7 +95,7 @@ function build() {
       throw new Error(`[build] Catalog bank file missing from dist/: ${bank.file}`);
     }
     if (typeof bank.sha256 !== 'string' || !/^[0-9a-f]{12,64}$/.test(bank.sha256)) {
-      throw new Error(`[build] Bank ${bank.id} missing sha256 prefix (>=12 hex chars) in data/catalog.json`);
+      throw new Error(`[build] Bank ${bank.id} missing sha256 prefix (>=12 lowercase hex chars) in data/catalog.json`);
     }
     const actual = crypto.createHash('sha256').update(fs.readFileSync(bankDistPath)).digest('hex');
     if (!actual.startsWith(bank.sha256)) {

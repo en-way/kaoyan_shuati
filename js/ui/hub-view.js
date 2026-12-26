@@ -402,6 +402,18 @@ export const hubViewMethods = {
 
     const resetRes = DB.resetChapter(part, chapter);
     if (!resetRes || !resetRes.success) {
+      if (resetRes && resetRes.error === 'pending_reset_write_failed') {
+        if (typeof this.clearPendingMasterTimers === 'function') this.clearPendingMasterTimers();
+        if ((this.state.currentPart === part && this.state.currentChapter === chapter) || this.state.practiceMode === 'mistakes_only') {
+          this.state.questions = [];
+          this.state.currentIndex = 0;
+        }
+        this.loadOverview();
+        if (typeof this.showToast === 'function') {
+          this.showToast(`⚠️ 已清空本机【${chapter}】记录，但云端重置标记写入失败，请检查存储空间`, 'warning', 4500);
+        }
+        return;
+      }
       if (typeof this.showToast === 'function') {
         this.showToast('⚠️ 重置章节失败，请检查本地存储状态', 'warning');
       }

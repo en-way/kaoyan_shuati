@@ -52,14 +52,23 @@ export async function onRequestOptions() {
 }
 
 // 辅助：从作答条目中提取时间戳（兼容紧凑数组 [choice, isCorrect, time, isFlagged] 与对象格式）
+function parseDateString(val) {
+  if (typeof val !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(val.trim())) return 0;
+  const ts = Date.parse(val);
+  return Number.isFinite(ts) && ts > 0 ? ts : 0;
+}
+
 export function getItemTime(item, now = Date.now()) {
   if (!item) return 0;
   if (Array.isArray(item)) return clampItemTime(Number.isFinite(item[2]) ? item[2] : 0, now);
   if (typeof item === 'object') {
     if (Number.isFinite(item.time) && item.time > 0) return clampItemTime(item.time, now);
-    if (typeof item.time === 'string' && !isNaN(Date.parse(item.time))) return clampItemTime(Date.parse(item.time), now);
-    if (typeof item.updated_at === 'string' && !isNaN(Date.parse(item.updated_at))) return clampItemTime(Date.parse(item.updated_at), now);
-    if (typeof item.last_wrong_time === 'string' && !isNaN(Date.parse(item.last_wrong_time))) return clampItemTime(Date.parse(item.last_wrong_time), now);
+    const t1 = parseDateString(item.time);
+    if (t1 > 0) return clampItemTime(t1, now);
+    const t2 = parseDateString(item.updated_at);
+    if (t2 > 0) return clampItemTime(t2, now);
+    const t3 = parseDateString(item.last_wrong_time);
+    if (t3 > 0) return clampItemTime(t3, now);
   }
   return 0;
 }
@@ -78,9 +87,7 @@ export function toCompactAnswer(item, now = Date.now()) {
   const isCorr = (item.is_correct === true || item.correct === true) ? 1 : ((item.is_correct === false || item.correct === false) ? 0 : -1);
   const rawTime = (Number.isFinite(item.time) && item.time > 0)
     ? item.time
-    : (typeof item.time === 'string' && !isNaN(Date.parse(item.time))
-      ? Date.parse(item.time)
-      : (typeof item.updated_at === 'string' && !isNaN(Date.parse(item.updated_at)) ? Date.parse(item.updated_at) : 0));
+    : (parseDateString(item.time) || parseDateString(item.updated_at) || 0);
   const time = clampItemTime(rawTime, now);
   const isFlagged = (item.is_flagged || item.flagged) ? 1 : 0;
   return [choice, isCorr, time, isFlagged];
@@ -104,9 +111,7 @@ export function toCompactMistake(item, now = Date.now()) {
   const lastChoice = normalizeChoice(item.lastChoice !== undefined ? item.lastChoice : item.last_selected);
   const rawTime = (Number.isFinite(item.time) && item.time > 0)
     ? item.time
-    : (typeof item.time === 'string' && !isNaN(Date.parse(item.time))
-      ? Date.parse(item.time)
-      : (typeof item.last_wrong_time === 'string' && !isNaN(Date.parse(item.last_wrong_time)) ? Date.parse(item.last_wrong_time) : 0));
+    : (parseDateString(item.time) || parseDateString(item.last_wrong_time) || 0);
   const time = clampItemTime(rawTime, now);
   const mastered = item.mastered ? 1 : 0;
   return [Math.min(Math.max(1, rawCount), MAX_MISTAKE_COUNT), lastChoice, time, mastered];

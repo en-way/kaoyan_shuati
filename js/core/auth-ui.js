@@ -476,19 +476,25 @@ export function createAuthUiMethods(getApp) {
         this.setSession(data.token, data.user);
         this.closeAuthModal();
 
-        this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
+        const purgeRes = this.purgeBankSyncMeta({ clearActiveProgress: true, clearOtherBanksProgress: true });
         const keys = this.getActiveSyncKeys();
         const serverTs = Number.isFinite(data.updatedAt) && data.updatedAt > 0 ? data.updatedAt : Date.now();
         DB.setFromCloud({ answers: {}, mistakes: {}, version: 1, updatedAt: serverTs });
-        if (typeof DB.wasLastSaveOk === 'function' && !DB.wasLastSaveOk()) {
+        const saveOk = typeof DB.wasLastSaveOk !== 'function' || DB.wasLastSaveOk();
+        if (!saveOk) {
           App.showToast('⚠️ 注册成功，但本地存储空间已满，进度暂未落盘', 'warning', 4500);
         }
-        safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
-        this.setCrossAccountBlocked(false);
-        this.lastSyncTime = serverTs;
-        safeStorageSet(keys.LAST_SYNC_TIME, this.lastSyncTime);
+        const purgeOk = !purgeRes || purgeRes.ok !== false;
+        if (purgeOk && saveOk) {
+          safeStorageSet(KY_CONFIG.STORAGE_KEYS.DATA_OWNER_USER_ID, data.user.id);
+          this.setCrossAccountBlocked(false);
+          this.lastSyncTime = serverTs;
+          safeStorageSet(keys.LAST_SYNC_TIME, this.lastSyncTime);
+          safeStorageSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(DB.toCompact()));
+        } else {
+          this.setCrossAccountBlocked(true);
+        }
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());
-        safeStorageSet(keys.LAST_UPLOAD_HASH, this.computeDataFingerprint(DB.toCompact()));
         this.isDirty = false;
         this.isNetworkWeak = false;
         this.updateSyncUI();
@@ -555,6 +561,7 @@ export function createAuthUiMethods(getApp) {
         if (isDifferentUser) {
           this.setCrossAccountBlocked(true);
         }
+        if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
         this.setSession(data.token, data.user);
         this.closeAuthModal();
         safeStorageSet(KY_CONFIG.STORAGE_KEYS.LAST_SESSION_CHECK, Date.now());

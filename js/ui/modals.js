@@ -673,7 +673,7 @@ export const modalMethods = {
       this.showToast('❌ 备份文件缺少有效的 answers 答题记录对象', 'error');
       return;
     }
-    const backupMistakeCount = (previewParsed && previewParsed.mistakes && typeof previewParsed.mistakes === 'object' && !Array.isArray(previewParsed.mistakes))
+    const backupMistakeCount = (previewParsed.mistakes && typeof previewParsed.mistakes === 'object' && !Array.isArray(previewParsed.mistakes))
       ? Object.keys(previewParsed.mistakes).length
       : 0;
 

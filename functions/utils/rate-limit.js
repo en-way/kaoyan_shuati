@@ -10,17 +10,39 @@ function normalizeIpv6Prefix(raw) {
   const pctIdx = addr.indexOf('%');
   if (pctIdx !== -1) addr = addr.slice(0, pctIdx);
 
-  // Handle IPv4-mapped IPv6 addresses like ::ffff:203.0.113.10
+  // Handle IPv4-mapped IPv6 addresses including compressed zero forms (e.g. ::ffff:1.2.3.4, 0::ffff:1.2.3.4, ::0:ffff:1.2.3.4)
   const mappedMatch = addr.match(/^(.*:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
   if (mappedMatch) {
     const prefix = mappedMatch[1];
     const v4 = mappedMatch[2];
     const octets = v4.split('.').map(n => parseInt(n, 10));
     const isValidV4 = octets.length === 4 && octets.every(n => n >= 0 && n <= 255);
-    if (isValidV4 && /^(::ffff:|0:0:0:0:0:ffff:|0{1,4}(:0{1,4}){4}:ffff:)$/.test(prefix)) {
-      return octets.join('.');
-    }
     if (isValidV4) {
+      const pNoTrail = prefix.slice(0, -1); // remove trailing ':'
+      let pGroups = null;
+      if (pNoTrail.includes('::')) {
+        const parts = pNoTrail.split('::');
+        if (parts.length === 2) {
+          const left = parts[0] ? parts[0].split(':') : [];
+          const right = parts[1] ? parts[1].split(':') : [];
+          const missing = 6 - left.length - right.length;
+          if (missing >= 0) {
+            pGroups = [...left, ...Array(missing).fill('0'), ...right];
+          }
+        }
+      } else {
+        const parts = pNoTrail ? pNoTrail.split(':') : [];
+        if (parts.length === 6) pGroups = parts;
+      }
+      if (
+        pGroups &&
+        pGroups.length === 6 &&
+        pGroups.every(g => /^[0-9a-f]{1,4}$/.test(g)) &&
+        pGroups.slice(0, 5).every(g => parseInt(g, 16) === 0) &&
+        parseInt(pGroups[5], 16) === 0xffff
+      ) {
+        return octets.join('.');
+      }
       const h1 = ((octets[0] << 8) | octets[1]).toString(16);
       const h2 = ((octets[2] << 8) | octets[3]).toString(16);
       addr = `${prefix}${h1}:${h2}`;

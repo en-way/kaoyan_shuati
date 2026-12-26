@@ -106,8 +106,10 @@ export function createCloudSyncMethods(getApp) {
       ];
 
       let removedAnyProgress = false;
+      let removedCount = 0;
+      let ok = true;
       try {
-        if (typeof localStorage === 'undefined') return;
+        if (typeof localStorage === 'undefined') return { ok: true, removedCount: 0 };
         const allKeys = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
@@ -115,28 +117,36 @@ export function createCloudSyncMethods(getApp) {
         }
         for (const k of allKeys) {
           if (exactSyncKeys.has(k) || syncPrefixes.some(p => k.startsWith(p))) {
-            localStorage.removeItem(k);
+            try { localStorage.removeItem(k); } catch (_) { ok = false; }
             continue;
           }
           const isActiveProgressKey = k === activeKeys.PROGRESS || (activeKeys.LEGACY_PROGRESS && k === activeKeys.LEGACY_PROGRESS);
           if (k.startsWith('kaoyan_progress_') || k === KY_CONFIG.STORAGE_KEYS.USER_DATA) {
             if (isActiveProgressKey ? clearActiveProgress : clearOtherBanksProgress) {
-              localStorage.removeItem(k);
-              removedAnyProgress = true;
-              if (DB._blockedBanks && typeof DB._blockedBanks.delete === 'function') {
-                const removedBankId = k.startsWith('kaoyan_progress_')
-                  ? k.slice('kaoyan_progress_'.length)
-                  : KY_CONFIG.DEFAULT_BANK_ID;
-                DB._blockedBanks.delete(removedBankId);
-                if (removedBankId === DB.currentBankId) DB._storageWriteBlocked = false;
+              try {
+                localStorage.removeItem(k);
+                removedAnyProgress = true;
+                removedCount++;
+                if (DB._blockedBanks && typeof DB._blockedBanks.delete === 'function') {
+                  const removedBankId = k.startsWith('kaoyan_progress_')
+                    ? k.slice('kaoyan_progress_'.length)
+                    : KY_CONFIG.DEFAULT_BANK_ID;
+                  DB._blockedBanks.delete(removedBankId);
+                  if (removedBankId === DB.currentBankId) DB._storageWriteBlocked = false;
+                }
+              } catch (_) {
+                ok = false;
               }
             }
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        ok = false;
+      }
       if (removedAnyProgress && typeof DB.invalidateUserDataCache === 'function') {
         DB.invalidateUserDataCache();
       }
+      return { ok, removedCount };
     },
 
     refreshBankSyncState(bankId = DB.currentBankId) {
@@ -211,8 +221,19 @@ export function createCloudSyncMethods(getApp) {
           this.isNetworkWeak = false;
           this._crossAccountBlocked = false;
           this._clearUploadQueue();
-          if (DB._blockedBanks && typeof DB._blockedBanks.clear === 'function') DB._blockedBanks.clear();
-          DB._storageWriteBlocked = false;
+          if (DB._blockedBanks && typeof DB._blockedBanks.forEach === 'function') {
+            const toUnblock = [];
+            DB._blockedBanks.forEach((bId) => {
+              const bKeys = this.getActiveSyncKeys(bId);
+              const hasProg = this._lsGet(bKeys.PROGRESS);
+              const hasLegacy = bKeys.LEGACY_PROGRESS ? this._lsGet(bKeys.LEGACY_PROGRESS) : null;
+              if (!hasProg && !hasLegacy) toUnblock.push(bId);
+            });
+            for (const bId of toUnblock) {
+              DB._blockedBanks.delete(bId);
+            }
+            DB._storageWriteBlocked = DB._blockedBanks.has(DB.currentBankId);
+          }
           if (App && typeof App.clearPendingMasterTimers === 'function') App.clearPendingMasterTimers();
           this.renderAuthUI();
           if (App && typeof App.refreshActiveViewData === 'function') {
@@ -800,13 +821,16 @@ export function createCloudSyncMethods(getApp) {
         const currentPendingReset = DB.getPendingChapterReset(bankId);
         if (data.answers && data.mistakes && !shouldOverwrite) {
           DB.mergeFromCompact(data, bankId);
+          if (!DB.wasLastSaveOk()) {
+            throw new Error('本地存储写入失败（存储空间可能已满）');
+          }
           if (currentPendingReset) {
             this._applyLocalChapterReset(bankId, currentPendingReset);
           } else if (chapterReset) {
             this._applyLocalChapterReset(bankId, chapterReset);
           }
         }
-        if (Number.isFinite(data.version) && (shouldOverwrite || !(data.answers && data.mistakes) || DB.wasLastSaveOk())) {
+        if (Number.isFinite(data.version)) {
           DB.setCloudVersion(data.version, bankId);
         }
 
@@ -909,6 +933,8 @@ export function createCloudSyncMethods(getApp) {
         return;
       }
 
+      const startToken = this.token;
+      const isDownloadStale = () => !this.token || this.token !== startToken;
       const bankId = explicitBankId || DB.currentBankId;
       const keys = this.getActiveSyncKeys(bankId);
       const isBankDirty = this._lsGet(keys.IS_DIRTY) === '1' || (bankId === DB.currentBankId && this.isDirty);
@@ -924,7 +950,7 @@ export function createCloudSyncMethods(getApp) {
           cancelText: '取消',
           danger: true
         });
-        if (!ok) return;
+        if (!ok || isDownloadStale()) return;
       }
 
       if (this.isSyncing) {
@@ -950,7 +976,7 @@ export function createCloudSyncMethods(getApp) {
           {
             method: 'GET',
             headers: {
-              'Authorization': `Bearer ${this.token}`
+              'Authorization': `Bearer ${startToken}`
             }
           },
           2,
@@ -960,6 +986,7 @@ export function createCloudSyncMethods(getApp) {
             this.updateSyncUI();
           }
         );
+        if (isDownloadStale()) return;
 
         if (res.status === 401) {
           this.handleSessionExpired(isSilent);
@@ -968,6 +995,7 @@ export function createCloudSyncMethods(getApp) {
         }
         const parsed = await KyApi.parseResponse(res);
         const data = parsed.data;
+        if (isDownloadStale()) return;
         if (res.status === 404 && parsed.code === 'USER_DELETED') {
           await this.handleUserDeleted();
           if (throwOnError) throw new Error('账号不存在或已被删除');
@@ -1004,15 +1032,31 @@ export function createCloudSyncMethods(getApp) {
         // 静默下载遇到本地未同步脏数据时改为双向合并，避免无提示抹除用户离线答题记录
         const shouldMerge = isSilent && isBankDirty && !allowOverwriteDirty;
         if (shouldMerge) {
-          DB.mergeFromCompact(data, bankId);
+          const pendingOverwrite = DB.hasPendingOverwrite(bankId);
+          if (pendingOverwrite) {
+            // 保留离线清空意图，跳过把云端旧数据合并复活，等下次 overwrite: true 上传覆盖
+            DB._lastSaveOk = true;
+          } else {
+            const pendingReset = DB.getPendingChapterReset(bankId);
+            DB.mergeFromCompact(data, bankId);
+            if (!DB.wasLastSaveOk()) {
+              this.retryStatusText = '';
+              this.updateSyncUI();
+              if (throwOnError) throw new Error('本地存储写入失败（存储空间可能已满）');
+              return;
+            }
+            if (pendingReset) {
+              this._applyLocalChapterReset(bankId, pendingReset);
+            }
+          }
         } else {
           DB.setFromCloud(data, bankId);
-        }
-        if (!DB.wasLastSaveOk()) {
-          this.retryStatusText = '';
-          this.updateSyncUI();
-          if (throwOnError) throw new Error('本地存储写入失败（存储空间可能已满）');
-          return;
+          if (!DB.wasLastSaveOk()) {
+            this.retryStatusText = '';
+            this.updateSyncUI();
+            if (throwOnError) throw new Error('本地存储写入失败（存储空间可能已满）');
+            return;
+          }
         }
 
         if (clearOtherBanksOnSuccess) {

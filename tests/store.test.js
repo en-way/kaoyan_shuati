@@ -290,11 +290,30 @@ describe('js/state/store.js 多题库状态隔离与 v37 旧数据无损迁移',
       assert.equal(impFail.success, false);
       assert.equal(DB._blockedBanks.has('2027_1000'), true);
 
-      // 5. 损坏进度键被外部删除后，getUserData(!raw) 应自动解除 _blockedBanks
+      // 5. 损坏进度键读取抛错时不应误清 _blockedBanks；被外部删除后(!raw)才自动解除
+      const throwingGetStorage = {
+        getItem: () => { throw new Error('SecurityError'); },
+        setItem: () => true,
+        removeItem: () => {}
+      };
+      DB._customStorage = throwingGetStorage;
+      DB.getUserData('2027_1000');
+      assert.equal(DB._blockedBanks.has('2027_1000'), true);
       DB._customStorage = mockStorage;
       mockStorage.removeItem('kaoyan_progress_2027_1000');
       DB.getUserData('2027_1000');
       assert.equal(DB._blockedBanks.has('2027_1000'), false);
+
+      // 6. !storage 时 setFromCloud / mergeFromCompact 应置 _lastSaveOk = false
+      const prevGetStorage = DB._getStorage;
+      DB._lastSaveOk = true;
+      DB._getStorage = () => null;
+      DB.setFromCloud({ answers: {}, mistakes: {}, version: 3 }, '2028_empty');
+      assert.equal(DB.wasLastSaveOk(), false);
+      DB._lastSaveOk = true;
+      DB.mergeFromCompact({ answers: {}, mistakes: {}, version: 4 }, '2028_empty');
+      assert.equal(DB.wasLastSaveOk(), false);
+      DB._getStorage = prevGetStorage;
 
       // 6. addPendingChapterReset 超 2000 题升格 overwrite 若写入失败，应保留原有 resetMap
       DB.addPendingChapterReset(['Q_KEEP'], '2028_empty', 12345);

@@ -8,7 +8,7 @@
  */
 
 const VERSION = 'v38';
-const ASSET_VER = `20261225_${VERSION}_28`;
+const ASSET_VER = `20261225_${VERSION}_29`;
 const CACHE_NAME = `ky-quiz-${ASSET_VER}`;
 const BANK_CACHE_NAME = 'ky-quiz-banks-v1';
 
@@ -148,7 +148,7 @@ self.addEventListener('fetch', (event) => {
           const res = await fetch(request, { cache: 'no-cache' });
           const cleaned = cleanResponse(res);
           const contentType = (cleaned && cleaned.headers && cleaned.headers.get('content-type')) || '';
-          if (cleaned && cleaned.status === 200 && contentType.toLowerCase().includes('json')) {
+          if (cleaned && cleaned.status === 200 && !contentType.toLowerCase().includes('text/html')) {
             await cache.put(request, cleaned.clone());
           }
           if (cleaned) return cleaned;
@@ -214,7 +214,7 @@ self.addEventListener('fetch', (event) => {
           const isCatalogFetch = url.pathname.endsWith('/data/catalog.json');
           if (isCatalogFetch) {
             const contentType = (cleaned.headers && cleaned.headers.get('content-type')) || '';
-            if (contentType.toLowerCase().includes('json')) {
+            if (!contentType.toLowerCase().includes('text/html')) {
               const catalogClone = cleaned.clone();
               const responseClone = cleaned.clone();
               try {
@@ -222,8 +222,7 @@ self.addEventListener('fetch', (event) => {
                 if (freshCatalog && Array.isArray(freshCatalog.banks)) {
                   const cache = await caches.open(CACHE_NAME);
                   await cache.put(request, responseClone);
-                  // 非阻塞清理旧题库缓存，避免拖慢 catalog.json 返回
-                  Promise.resolve().then(() => pruneStaleBankCache(freshCatalog)).catch(() => {});
+                  event.waitUntil(pruneStaleBankCache(freshCatalog));
                 }
               } catch (_) {}
             }

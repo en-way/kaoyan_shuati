@@ -715,14 +715,16 @@ describe('functions/api/progress/sync.js 多题库云同步、时间戳合并与
       assert.equal((await badRes.json()).code, 'INVALID_BANK_ID');
     }
 
-    // Round 4: 负数数字 time (-1) 不得被 Date.parse(-1) 解析为 2001 年，应回退 last_wrong_time
-    const negCompact = toCompactMistake({
-      wrong_count: 1,
-      last_selected: ['A'],
-      time: -1,
-      last_wrong_time: '2026-06-01T00:00:00.000Z',
-      mastered: false
-    }, isoTs + 10000);
-    assert.equal(negCompact[2], isoTs);
+    // Round 4/5: 负数数字 -1 及短数字字符串 "-1"/"1" 均不得被 Date.parse 解析为 2001 年
+    for (const badTime of [-1, '-1', '1', '1969-12-31T00:00:00.000Z']) {
+      const negCompact = toCompactMistake({
+        wrong_count: 1,
+        last_selected: ['A'],
+        time: badTime,
+        last_wrong_time: '2026-06-01T00:00:00.000Z',
+        mastered: false
+      }, isoTs + 10000);
+      assert.equal(negCompact[2], isoTs, `time=${JSON.stringify(badTime)} 应回退 last_wrong_time`);
+    }
   });
 });

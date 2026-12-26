@@ -310,8 +310,8 @@ test('UI 模块静态契约与防回归校验', async (t) => {
     assert.match(mvCheck, /clearPendingMasterTimers\s*\(/, '应提供 clearPendingMasterTimers 清理挂起定时器');
     const swCheck = fs.readFileSync(path.resolve('sw.js'), 'utf8');
     assert.match(swCheck, /shellCache\.match\('\/'\)/, 'sw.js fallbackRoot 应限定 shellCache');
-    assert.match(swCheck, /contentType\.toLowerCase\(\)\.includes\('json'\)/, 'sw.js 缓存题库/目录 JSON 前应校验 content-type');
-    assert.match(swCheck, /pruneStaleBankCache\(freshCatalog\)/, 'sw.js 应直接使用新拉取的 catalog JSON 清理过期题库缓存');
+    assert.match(swCheck, /!contentType\.toLowerCase\(\)\.includes\('text\/html'\)/, 'sw.js 缓存题库/目录 JSON 前应拒绝 text/html');
+    assert.match(swCheck, /event\.waitUntil\(pruneStaleBankCache\(freshCatalog\)\)/, 'sw.js 应使用 event.waitUntil 保持清理任务完成');
     assert.match(respCss, /\.question-card\s*\{[^}]*min-height:\s*clamp\(/);
     assert.match(respCss, /\.practice-bottom-bar\s*\{[^}]*position:\s*static/);
     assert.match(respCss, /\.m-badge-count\s*\{[^}]*var\(--btn-solid-coral-bg\)/);
